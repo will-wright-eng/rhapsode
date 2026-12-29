@@ -33,7 +33,7 @@ Every proof-of-concept operation, field and command is defined in [CONTRACT.md](
 | Reference | id, project, type, URI, label |
 
 - Checkpoints are append-only. Clients generate the id, so a retried update is recorded once.
-- `source` is `reported` (by the agent that did the work) or `inferred` (from observed evidence, including a future sweep). Current status is the latest uncorrected reported checkpoint. An inferred one only flags a possible mismatch.
+- `source` is `reported` (by the agent that did the work) or `inferred` (from observed evidence, including a manual sweep). Current status is the latest uncorrected reported checkpoint. An inferred one only flags a possible mismatch.
 - A normalised Git remote is the only automatic match. One repository maps to one project. Without a remote, use an explicit project or link the repository root or a non-Git folder. Owners can attach a remote later.
 - A checkpoint from an unfamiliar remote creates an unconfirmed project. Different remotes stay separate until explicitly joined. Merges are permanent. Old ids and slugs still work for reads and checkpoints.
 - Kinds start with `app`, `tool`, `infrastructure`, `research`, `content` and `experiment`. The owner configures the list. Agents may add free-form `key:value` tags.
@@ -44,11 +44,11 @@ Every proof-of-concept operation, field and command is defined in [CONTRACT.md](
 |---|---|
 | `rhap find`, `rhap get`, `rhap log`, `rhap stale` | Inspect the ledger; `--json` on all of them |
 | `rhap checkpoint` | Record a change, filling in repo, branch and commit; the server stamps the local hostname |
-| `rhap sweep` | Report local projects that differ from the ledger (after the proof of concept) |
-| `rhap instructions` | Print the custom instruction for pasting into an agent |
+| `rhap sweep` | Report Git HEADs missing from project history |
+| `rhap instructions` | Print the everyday instruction or use `rhap instructions sweep` for a manual review |
 | `rhap doctor` | Check the server connection and queue |
 
-`rhap sweep` gathers facts only. An agent running the sweep instructions decides what they mean and records inferred checkpoints.
+`rhap sweep` gathers facts only. The owner selects the paths or linked repositories and launches the review. An agent running the sweep instructions decides whether a change warrants an inferred checkpoint. History records which commits have already been covered, so repeated sweeps need no separate local state.
 
 ## Custom instruction
 
@@ -125,7 +125,7 @@ The following work is outside the proof of concept.
 - **Machines.** Map node names to friendly names, support renaming and combining machines, and test offline delivery and agent instructions across two machines. Decide how cloud agents reach the ledger.
 - **Operations.** Decide how to back up and restore the ledger, including whether to copy nightly SQLite snapshots to another machine. Design emergency secret redaction for the ledger, queued requests and backups. A correction leaves the original text visible.
 - **Project structure.** Revisit separate projects within a monorepo and subfolder links.
-- **Sweep.** Decide which agent runs it, who launches it and how often. Test whether agents report changes reliably from the custom instruction alone before expanding setup.
+- **Scheduled sweeps.** Decide which agent runs them and how often after evaluating manual reviews.
 
 The integration toolkit replaces pasted instructions with automated setup and adds MCP for apps without shell access.
 

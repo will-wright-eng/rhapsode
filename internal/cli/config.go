@@ -58,20 +58,22 @@ func save(path string, value any) error {
 }
 
 type repository struct {
-	root, remote, link string
-	git                bool
+	root, checkout, remote, link string
+	git                          bool
 }
 
-func git(args ...string) string {
-	data, err := exec.Command("git", args...).Output()
+func gitAt(dir string, args ...string) string {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	data, err := cmd.Output()
 	if err != nil {
 		return ""
 	}
 	return strings.TrimSuffix(string(data), "\n")
 }
 
-func selectedRemote() string {
-	remotes := strings.Split(git("remote"), "\n")
+func selectedRemote(dir string) string {
+	remotes := strings.Split(gitAt(dir, "remote"), "\n")
 	name := ""
 	for _, remote := range remotes {
 		if remote == "origin" || len(remotes) == 1 {
@@ -82,7 +84,7 @@ func selectedRemote() string {
 	if name == "" {
 		return ""
 	}
-	remote, _ := api.Remote(git("remote", "get-url", "--", name))
+	remote, _ := api.Remote(gitAt(dir, "remote", "get-url", "--", name))
 	return remote
 }
 
@@ -98,15 +100,21 @@ func (a *app) repository() (*repository, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.repo = a.repositoryAt(cwd)
+	return a.repo, nil
+}
+
+func (a *app) repositoryAt(cwd string) *repository {
 	repo := &repository{root: cwd}
-	if root := git("rev-parse", "--show-toplevel"); root != "" {
+	if root := gitAt(cwd, "rev-parse", "--show-toplevel"); root != "" {
 		repo.git = true
-		first, _, _ := strings.Cut(git("worktree", "list", "--porcelain", "-z"), "\x00")
+		repo.checkout = root
+		first, _, _ := strings.Cut(gitAt(cwd, "worktree", "list", "--porcelain", "-z"), "\x00")
 		if main, ok := strings.CutPrefix(first, "worktree "); ok {
 			root = main
 		}
 		repo.root = root
-		repo.remote = selectedRemote()
+		repo.remote = selectedRemote(cwd)
 	}
 	for dir := repo.root; ; dir = filepath.Dir(dir) {
 		repo.link = a.config.Links[dir]
@@ -114,8 +122,7 @@ func (a *app) repository() (*repository, error) {
 			break
 		}
 	}
-	a.repo = repo
-	return repo, nil
+	return repo
 }
 
 func (a *app) link(id string) error {

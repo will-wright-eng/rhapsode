@@ -44,9 +44,14 @@ func (a *app) clientCommands(root *cobra.Command) {
 		return map[string]any{}, a.drop(args[0])
 	}))
 	a.command(root, "doctor", "Check the connection, clock, queue and project", cobra.NoArgs, a.doctor)
-	a.command(root, "instructions", "Print agent instructions", cobra.NoArgs, func(_ *cobra.Command, _ []string) (any, error) {
-		return map[string]string{"instructions": strings.TrimSpace(instructions)}, nil
+	help := a.command(root, "instructions [sweep]", "Print agent instructions", cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs), func(_ *cobra.Command, args []string) (any, error) {
+		text := instructions
+		if len(args) > 0 {
+			text = sweepInstructions
+		}
+		return map[string]string{"instructions": strings.TrimSpace(text)}, nil
 	})
+	help.ValidArgs = []string{"sweep"}
 	a.command(root, "version", "Print the CLI version", cobra.NoArgs, func(_ *cobra.Command, _ []string) (any, error) {
 		return map[string]string{"version": "v1"}, nil
 	})

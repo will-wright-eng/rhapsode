@@ -50,6 +50,21 @@ func printObject(w io.Writer, v object) {
 		if p, ok := v["problem"].(object); ok {
 			fmt.Fprintln(w, " ", p["detail"])
 		}
+	case v["reason"] != nil && v["path"] != nil:
+		fmt.Fprint(w, v["path"], " · ", v["reason"])
+		if v["slug"] != nil {
+			fmt.Fprint(w, " · ", v["slug"])
+		}
+		if v["status"] != nil {
+			fmt.Fprint(w, " · ", v["status"])
+		}
+		if v["branch"] != nil {
+			fmt.Fprint(w, " · ", v["branch"])
+		}
+		fmt.Fprintln(w, " · ", v["commit"])
+		if v["last_commit"] != nil {
+			fmt.Fprintln(w, "  Last recorded commit", v["last_commit"])
+		}
 	case v["reason"] != nil:
 		fmt.Fprintln(w, nested(v, "project")["slug"], v["reason"], v["detail"])
 	case v["checkpoint"] != nil:

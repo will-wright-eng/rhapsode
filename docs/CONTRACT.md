@@ -2,7 +2,7 @@
 
 Status: v1 for the single-machine proof of concept, verified with Claude Code and Codex. The reasoning behind it is in [DESIGN.md](DESIGN.md).
 
-This covers the single-machine proof of concept. Shared access, machine administration, permissions, recovery, sweep, score view, MCP and setup are deferred.
+This covers the single-machine proof of concept and manual sweeps. Shared access, machine administration, permissions, recovery, score view, MCP and setup are deferred.
 
 ## Conventions
 
@@ -276,7 +276,7 @@ Returns `items`, each with `project`, `reason` and `detail`. It is not paged.
 | `mismatch` | The latest uncorrected inference follows the current report and disagrees with it, using the status ordering. Requires a current report |
 | `unconfirmed` | Waiting for the owner to accept it |
 
-A project with several reasons appears once per reason. An agent can supply an inference with `--inferred` before sweep exists. Errors: `invalid_field`.
+A project with several reasons appears once per reason. An agent can supply an inference with `--inferred`. Errors: `invalid_field`.
 
 ### `GET /v1/kinds`
 
@@ -336,6 +336,22 @@ If none applies, exit 3 with CLI problem code `project_required` and suggest `rh
 
 **`rhap log` options:** `--machine`, `--agent`, `--source`, `--status`, `--since`, `--until`, `--limit`, `--cursor`. Times accept UTC timestamps, dates at midnight UTC or ages such as `30d` before now. Each find or log call returns one page.
 
+### Manual sweep
+
+`rhap sweep [paths...] [--linked] [--json]` compares local Git HEADs with project history. With no paths or flags it checks the current checkout. Each path selects one checkout, including from a subdirectory. `--linked` includes all linked Git roots. To combine those with the current directory use `rhap sweep . --linked`.
+
+Matching uses the main checkout's link first, then the normalized remote. Each worktree supplies its own branch and HEAD. Skip non-Git folders, unborn branches and repositories with neither a link nor a usable remote. A missing directory in the link list produces a warning. There is no recursive scan.
+
+JSON returns `items`. Each item has a local `path`, nullable `branch`, HEAD `commit`, nullable reported `status`, nullable `last_commit` and a `reason`. Matched projects also have `project_id` and `slug`.
+
+| Reason | Meaning |
+|---|---|
+| `unrecorded_commit` | No uncorrected checkpoint for this project contains this HEAD. Both sources count, across all pages and merged projects. Show each project and commit pair once. `last_commit` is the newest uncorrected checkpoint commit, if any. |
+| `unknown_remote` | The normalized remote has no project. |
+| `missing_project` | The linked ID was not found on this server. |
+
+A sweep creates no projects or checkpoints. The usual queue flush runs before the first lookup. If delivery stalls, the sweep exits 5 to avoid suggesting duplicate inferences. An unchanged finding stays visible until recorded. After a reported or inferred checkpoint captures that HEAD, subsequent sweeps omit it. Uncommitted changes and branch renames alone do not count as new work.
+
 ### Managing projects
 
 | Command | Does | API |
@@ -362,7 +378,7 @@ If none applies, exit 3 with CLI problem code `project_required` and suggest `rh
 | `rhap queue flush` | Sends waiting checkpoints now | `POST /v1/checkpoints` |
 | `rhap queue drop <id>` | Discards one that never reached the server. Owner only | None |
 | `rhap doctor` | Checks the connection, local hostname, clock, queue and project match | `GET /v1/health`, `GET /v1/resolve` |
-| `rhap instructions` | Prints the custom instruction | None |
+| `rhap instructions [sweep]` | Prints the everyday or sweep instruction | None |
 | `rhap version` | Prints the CLI version | None |
 
 For local commands, `--json` prints an object with the requested values, `items` for a list and `{}` for a successful change with no output. Doctor reports health, queue counts and project match. Instructions and version use `instructions` and `version` respectively.

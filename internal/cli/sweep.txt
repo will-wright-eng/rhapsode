@@ -1,0 +1,6 @@
+Run `rhap sweep --json` in the requested checkout, or pass the requested repository paths to sweep together.
+- Review only unrecorded_commit items. Flag unknown remotes and missing projects for the owner.
+- In each listed checkout, read `rhap get --json` and inspect the local evidence. A different commit alone does not prove a status change. Skip routine commits, older checkouts and uncertain cases.
+- If the evidence supports a change, rerun `rhap sweep --json` there. Proceed only if the same project ID and commit still appear.
+- From that checkout, run `rhap checkpoint <project-id> --inferred --agent <your name> --status <status> --summary "<brief evidence>" --json`. Use claude-code in Claude Code or codex in Codex. Choose active, paused, blocked, shipped or abandoned.
+- Never record a reported checkpoint during a sweep. Never include secrets. A queued checkpoint needs no resubmission.

@@ -34,6 +34,19 @@ If the server is offline, a checkpoint with a remote, local link or project ID i
 
 Put the `rhap` binary on the agent's PATH and run `rhap instructions` for the text to paste into its custom instructions. Use `CLAUDE.md` for Claude Code and `AGENTS.md` for Codex. Both agents need shell access to run `rhap` and reach the local server.
 
+## Sweep local repositories
+
+```sh
+rhap sweep
+rhap sweep --linked --json
+rhap sweep ~/repos/alpha ~/repos/beta
+rhap instructions sweep
+```
+
+A manual sweep checks the current checkout, linked Git roots, or the paths you supply. It reports unfamiliar projects and commits missing from history. It skips uncommitted changes. Like other reads, it can deliver previously queued checkpoints.
+
+Give the sweep instructions to the agent reviewing the findings. A new commit alone is insufficient evidence of a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
+
 ## Verify
 
 ```sh

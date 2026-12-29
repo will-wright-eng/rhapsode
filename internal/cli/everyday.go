@@ -16,6 +16,8 @@ import (
 
 func (a *app) everyday(root *cobra.Command) {
 	one := cobra.MaximumNArgs(1)
+	sweep := a.command(root, "sweep [paths...]", "Compare Git checkouts with project history", cobra.ArbitraryArgs, a.sweep)
+	sweep.Flags().Bool("linked", false, "Include all locally linked Git repositories")
 	a.command(root, "get [project]", "Show project details and recent history", one, func(_ *cobra.Command, args []string) (any, error) {
 		key, err := a.project(args)
 		if err != nil {
@@ -143,8 +145,8 @@ func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 	if flagBool(cmd, "inferred") {
 		e.Source = "inferred"
 	}
-	e.Branch = optional(git("symbolic-ref", "--short", "-q", "HEAD"))
-	e.Commit = optional(git("rev-parse", "--verify", "HEAD"))
+	e.Branch = optional(gitAt("", "symbolic-ref", "--short", "-q", "HEAD"))
+	e.Commit = optional(gitAt("", "rev-parse", "--verify", "HEAD"))
 	return a.flush(&api.RecordRequest{Entry: e, Project: sel}, false)
 }
 
