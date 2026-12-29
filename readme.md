@@ -1,0 +1,47 @@
+# Rhapsode
+
+Rhapsode keeps a local ledger of projects and their progress. The `rhap` CLI talks to a loopback HTTP server that stores project details and append-only checkpoints in SQLite.
+
+## Run the server
+
+Use Go 1.26 or later. From the repository root, run
+
+```sh
+go build ./cmd/rhap
+go run ./cmd/rhapsode-server
+```
+
+The server listens on `127.0.0.1:7337` and creates `rhapsode.db` in the current directory. Use `-db` to choose a persistent path, `-listen` to change the loopback address, or `-kinds` to set a comma-separated list of project kinds.
+
+The server has no authentication. Any local caller can write to the ledger. Keep secrets out of checkpoints, which remain in history even after correction.
+
+## Record progress
+
+In another terminal at the repository root, run
+
+```sh
+./rhap doctor
+./rhap checkpoint --status active --summary "Started the single-machine proof of concept."
+./rhap get --json
+./rhap log --since 7d
+```
+
+The first checkpoint for an unfamiliar Git remote creates an unconfirmed project. For a folder without a remote, run `rhap add "Project name"` first. This links the folder in your local configuration. Use `rhap config show` to locate the configuration and queue.
+
+If the server is offline, a checkpoint with a remote, local link or project ID is saved for the next server call. A slug needs an online lookup first. Use `rhap queue list` to inspect waiting and rejected entries and `rhap queue flush` to retry delivery. Each server URL has its own pending deliveries.
+
+## Connect an agent
+
+Put the `rhap` binary on the agent's PATH and run `rhap instructions` for the text to paste into its custom instructions. The proof of concept still needs a live check with Claude Code and Codex.
+
+## Verify
+
+```sh
+go test -race ./...
+go vet ./...
+```
+
+## References
+
+- [Component design and build order](docs/DESIGN.md)
+- [API and CLI contract](docs/CONTRACT.md)

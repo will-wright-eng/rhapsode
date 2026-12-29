@@ -1,6 +1,6 @@
 # Rhapsode: API and CLI contract
 
-Status: v1 for the single-machine proof of concept, nothing built. The reasoning behind it is in [DESIGN.md](DESIGN.md).
+Status: v1 for the single-machine proof of concept, server and CLI implemented, agent verification pending. The reasoning behind it is in [DESIGN.md](DESIGN.md).
 
 This covers the single-machine proof of concept. Shared access, machine administration, permissions, recovery, sweep, score view, MCP and setup are deferred.
 

@@ -1,6 +1,6 @@
 # Rhapsode: component design
 
-Status: ready for the single-machine proof of concept, nothing built. Checked against one MacBook on 2026-12-28.
+Status: server and CLI implemented for the single-machine proof of concept, agent verification pending. Checked against one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 

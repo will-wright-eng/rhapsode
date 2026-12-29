@@ -1,0 +1,8 @@
+Projects are tracked in Rhapsode through the `rhap` command.
+- When starting work in a project, run `rhap get --json` to see its status.
+  On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
+- When something ships, pauses, blocks, starts or changes direction, run
+  `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
+  Use active, paused, blocked, shipped or abandoned. For a change of direction,
+  use active and explain the change. A queued checkpoint needs no resubmission.
+- Do not record routine commits, and never include secrets.
