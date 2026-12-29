@@ -1,49 +1,49 @@
 # Rhapsode: component design
 
-Status: draft, nothing built. Checked against one MacBook on 2026-12-28.
+Status: ready for the single-machine proof of concept, nothing built. Checked against one MacBook on 2026-12-28.
 
-Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents and shared across machines on a tailnet. It stores references to work, never the work itself.
+Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 
-Every operation, field and command is defined in [CONTRACT.md](CONTRACT.md), which wins if the two disagree.
+Every proof-of-concept operation, field and command is defined in [CONTRACT.md](CONTRACT.md), which wins if the two disagree.
 
 ## Components
 
 | Component | Runs on | Responsibility | Priority |
 |---|---|---|---|
-| API server | One host (Mac Mini) | Owns the database and the HTTP API | Core |
-| CLI (`rhap`) | Every machine | The client for everything: inspect, record, sweep | Core |
+| API server | Same machine, loopback only | Owns the database and the HTTP API | Core |
+| CLI (`rhap`) | Same machine | Inspect and record work | Core |
 | Custom instruction | Each agent | A few lines of text telling an agent to use `rhap` | Core |
-| Integration toolkit | Inside the CLI | Automates connecting agents | [Appendix](#appendix-integration-toolkit) |
+| Integration toolkit | Inside the CLI | Automates connecting agents | [Appendix](#appendix-integration-toolkit-and-deferred-features) |
 | Score view | API server | Read-only timeline page | Later |
 
 ### Boundaries
 
 - The server and CLI are separate programs that share only the versioned HTTP API.
-- The server knows nothing about agents, MCP or local folders.
+- The server treats agent names as labels. It knows nothing about agent integrations or local folders.
 - The CLI never opens the database. Its only local state is configuration and an offline queue.
-- Moving the server means moving its database and changing one URL on each client.
+- The server listens on loopback only. The CLI can queue checkpoints while the server is stopped.
 - The core works with any agent that can run a shell command. MCP, hooks and setup are conveniences on top.
 
 ## Data model
 
 | Record | Fields |
 |---|---|
-| Project | id, name, one-line description, kind, tags, confirmed or unconfirmed |
+| Project | id, slug, name, one-line description, kind, tags, Git remotes, confirmation and derived status |
 | Checkpoint | id, project, status, summary, machine, agent, source, optional session, branch, commit, correction, time |
-| Reference | project, type, URI |
-| Machine | name, tailnet node names |
+| Reference | id, project, type, URI, label |
 
 - Checkpoints are append-only. Clients generate the id, so a retried update is recorded once.
-- `source` is `reported` (by the agent that did the work) or `inferred` (by a sweep). Current status is the latest reported checkpoint. An inferred one only flags a possible mismatch.
-- A project is identified by its normalised git remote, then by its first commit if it has no remote, then by a generated id.
-- `kind` is a short list controlled by the owner. Tags are free-form `key:value` pairs that agents may add.
+- `source` is `reported` (by the agent that did the work) or `inferred` (from observed evidence, including a future sweep). Current status is the latest uncorrected reported checkpoint. An inferred one only flags a possible mismatch.
+- A normalised Git remote is the only automatic match. One repository maps to one project. Without a remote, use an explicit project or link the repository root or a non-Git folder. Owners can attach a remote later.
+- A checkpoint from an unfamiliar remote creates an unconfirmed project. Different remotes stay separate until explicitly joined. Merges are permanent. Old ids and slugs still work for reads and checkpoints.
+- Kinds start with `app`, `tool`, `infrastructure`, `research`, `content` and `experiment`. The owner configures the list. Agents may add free-form `key:value` tags.
 
 ## CLI
 
 | Command | Purpose |
 |---|---|
 | `rhap find`, `rhap get`, `rhap log`, `rhap stale` | Inspect the ledger; `--json` on all of them |
-| `rhap checkpoint` | Record a change, filling in repo, branch and commit; the server adds the machine |
+| `rhap checkpoint` | Record a change, filling in repo, branch and commit; the server stamps the local hostname |
 | `rhap sweep` | Report local projects that differ from the ledger (after the proof of concept) |
 | `rhap instructions` | Print the custom instruction for pasting into an agent |
 | `rhap doctor` | Check the server connection and queue |
@@ -56,10 +56,12 @@ The proof of concept connects agents with text alone, placed in `CLAUDE.md`, `AG
 
 ```text
 Projects are tracked in Rhapsode through the `rhap` command.
-- When starting work in a project, run `rhap get` to see its status.
+- When starting work in a project, run `rhap get --json` to see its status.
+  On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
 - When something ships, pauses, blocks, starts or changes direction, run
-  `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>"`.
-  Status is one of: active, paused, blocked, shipped, abandoned.
+  `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
+  Use active, paused, blocked, shipped or abandoned. For a change of direction,
+  use active and explain the change. A queued checkpoint needs no resubmission.
 - Do not record routine commits, and never include secrets.
 ```
 
@@ -67,21 +69,19 @@ This needs an agent with shell access. Chat-only apps need the MCP mode in the a
 
 ## Stack
 
-Proposed: **Go for both programs**, chosen on fit rather than on current habits. One repository and one module build two binaries, `rhap` and `rhapsode-server`, with the API types in a shared package.
+**Go for both programs.** One repository and one module build two binaries, `rhap` and `rhapsode-server`, with the API types in a shared package.
 
 | Need | Choice |
 |---|---|
 | CLI | `cobra` |
 | HTTP server and client | Standard library `net/http` |
-| Tailnet access and caller identity | `tsnet`, server only |
 | Database | SQLite through `modernc.org/sqlite`, server only |
 | Offline queue | One JSON file per pending update, so the CLI needs no database |
 | Score view | `html/template` and SVG, no frontend framework |
 
 ### Why Go
 
-- **Tailnet built in.** `tsnet` makes the server its own tailnet device and identifies the calling machine on each request. The server can move hosts and keep its name.
-- **Easy to port.** Every dependency is pure Go, so one machine can build for macOS and Linux without a C toolchain.
+- **Easy to port.** Verify that both binaries build for macOS and Linux with `CGO_ENABLED=0`.
 - **Fast start.** Agents call `rhap` repeatedly, so start-up time matters more than peak speed.
 - **Small surface.** The standard library covers HTTP, templates and JSON.
 
@@ -89,7 +89,7 @@ Proposed: **Go for both programs**, chosen on fit rather than on current habits.
 
 | Language | Why not |
 |---|---|
-| Rust | Equally good binaries and stricter types, but slower builds, and no equivalent to `tsnet` as mature |
+| Rust | Equally good binaries and stricter types, but slower builds, and less direct support for the planned tailnet integration |
 | TypeScript | Needs a runtime or a large bundled binary on each machine |
 | Python | Hardest to install consistently, and slow to start |
 
@@ -99,10 +99,10 @@ Proposed: **Go for both programs**, chosen on fit rather than on current habits.
 
 | Step | Done when |
 |---|---|
-| 1. API contract (drafted) | Every operation has a request, response and error defined |
-| 2. API server | History can't be overwritten and a repeated update is recorded once |
-| 3. CLI | A checkpoint made offline arrives later with the right machine and commit |
-| 4. Custom instruction | Claude Code and Codex, on two machines, each record a correct checkpoint from the text alone |
+| 1. API contract | Every operation has a request, response and error defined |
+| 2. API server | The server listens only on loopback, preserves history and records a repeated update once |
+| 3. CLI | A checkpoint made with the server stopped arrives on the next server call after restart with its original time and commit |
+| 4. Custom instruction | Claude Code and Codex each read status and record a correct checkpoint on the same machine from the text alone |
 
 ### Afterwards
 
@@ -116,40 +116,17 @@ Proposed: **Go for both programs**, chosen on fit rather than on current habits.
 
 Tasks, due dates, assignees, file storage and transcripts.
 
-## Open questions
+## Appendix: integration toolkit and deferred features
 
-Each has a default, so none blocks a first version except the first two.
+The following work is outside the proof of concept.
 
-### Decide before building
+- **Shared server.** Run the API on one host such as a Mac Mini and the CLI on each machine. Use `tsnet` for tailnet access and caller identity. Revisit access rules, permissions and authentication before sharing. Plan for the database, configuration and separate `tsnet` state when moving hosts.
+- **Machines.** Map node names to friendly names, support renaming and combining machines, and test offline delivery and agent instructions across two machines. Decide how cloud agents reach the ledger.
+- **Operations.** Decide how to back up and restore the ledger, including whether to copy nightly SQLite snapshots to another machine. Design emergency secret redaction for the ledger, queued requests and backups. A correction leaves the original text visible.
+- **Project structure.** Revisit separate projects within a monorepo and subfolder links.
+- **Sweep.** Decide which agent runs it, who launches it and how often. Test whether agents report changes reliably from the custom instruction alone before expanding setup.
 
-| Question | Default |
-|---|---|
-| Is Go the right language? | Yes, with Rust second |
-| What are the top-level kinds? | app, tool, infrastructure, research, content, experiment |
-
-### Decide during the build
-
-| Question | Default |
-|---|---|
-| Which statuses exist? | active, paused, blocked, shipped, abandoned |
-| Is a monorepo one project or several? | One, unless a subfolder is registered explicitly |
-| Are forks and renamed remotes the same project? | Ask; merging keeps both histories |
-| Can an agent create a project? | Yes, as unconfirmed until the owner accepts it |
-| How is a wrong checkpoint fixed? | A new checkpoint corrects it; nothing is edited |
-| Does a late offline update change current status? | Order by when it happened, not when it arrived |
-| Is tailnet access enough security? | Yes. `tsnet` identifies the machine and tailnet rules control access, so no separate tokens |
-| Can summaries hold sensitive details? | Instructions forbid secrets; the server does not scan for them |
-| How is the ledger backed up? | Nightly SQLite snapshot copied to a second machine |
-
-### Needs testing
-
-- Will agents post checkpoints at the right moments from the custom instruction alone? If so, the toolkit can stay small.
-- How do cloud agents reach the server: join the tailnet, or rely on a later sweep?
-- Who launches the sweep, how often, and with which agent on each machine?
-
-## Appendix: integration toolkit
-
-Not needed for the proof of concept. It replaces pasted instructions with automated setup and adds MCP for apps without shell access.
+The integration toolkit replaces pasted instructions with automated setup and adds MCP for apps without shell access.
 
 | Command | Purpose |
 |---|---|

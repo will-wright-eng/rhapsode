@@ -1,8 +1,8 @@
 # Rhapsode: API and CLI contract
 
-Status: draft v1, nothing built. The reasoning behind it is in [DESIGN.md](DESIGN.md).
+Status: v1 for the single-machine proof of concept, nothing built. The reasoning behind it is in [DESIGN.md](DESIGN.md).
 
-This covers the proof of concept. The sweep, score view, MCP mode and `rhap setup` are not included.
+This covers the single-machine proof of concept. Shared access, machine administration, permissions, recovery, sweep, score view, MCP and setup are deferred.
 
 ## Conventions
 
@@ -12,17 +12,15 @@ This covers the proof of concept. The sweep, score view, MCP mode and `rhap setu
 | Format | JSON in UTF-8, field names in `snake_case` |
 | Times | RFC 3339 in UTC, such as `2026-12-28T19:05:11Z` |
 | Ids | UUIDv7. Clients generate checkpoint ids; the server generates all others |
-| Project in a path | Either the id or the slug |
-| Lists | `items` and `next_cursor`, which is null on the last page. `limit` defaults to 50, maximum 200 |
+| Project in a path | Either the id or the slug. A UUID is always an id |
+| Paged lists | `items` and `next_cursor`, which is null on the last page. `limit` defaults to 50, maximum 200 |
 | Compatibility | Within v1, fields may be added but not removed or redefined. Clients ignore fields they don't know |
+
+Only project search and checkpoint history are paged. Pass `next_cursor` back as `cursor` with the same filters. Order ties by descending id and put null times last. Reject invalid cursors or limits outside 1–200 with `invalid_field`. Other lists are arrays or the stated `items` response. Successful reads return `200`.
 
 ### Caller identity
 
-The server identifies the calling machine from the tailnet connection and stamps it on each checkpoint. A client can't choose its machine.
-
-In local mode the server listens on loopback only, and takes the machine name from the `Rhapsode-Machine` header instead.
-
-There are no user roles. Any machine the tailnet rules admit can call every operation, so "owner only" below is a convention for agents to follow, not something the server enforces.
+The server listens on `127.0.0.1:7337` by default and accepts only loopback bindings. It stamps the local hostname on each checkpoint at first receipt. This is a label. There is no machine header, authentication or permission check. “Owner only” marks commands agents should leave to the owner.
 
 ## Records
 
@@ -31,16 +29,16 @@ There are no user roles. Any machine the tailnet rules admit can call every oper
 | Field | Type | Notes |
 |---|---|---|
 | `id` | id | |
-| `slug` | string | Unique, derived from the name, with a number added on a clash |
+| `slug` | string | Unique. Lower-case the name, replace runs outside `[a-z0-9]` with a hyphen and trim edge hyphens. Use `project` if empty or UUID-shaped. Append `-2`, `-3`, … on clashes. Explicit slugs must already have this form |
 | `name` | string | 1 to 100 characters |
 | `description` | string | Up to 300 characters, may be empty |
 | `kind` | string or null | One of the server's kinds. Null until someone sets it |
 | `tags` | string[] | `key:value`, lower case. A key may repeat, such as `lang:go` and `lang:sql` |
 | `confirmed` | boolean | False when created by a checkpoint |
-| `identities` | object[] | `type` (`remote` or `root_commit`) and `value` |
+| `identities` | object[] | Each has `type` equal to `remote` and a normalised `value` |
 | `status` | string or null | Derived, never set directly |
 | `status_at` | time or null | When the current status took effect |
-| `last_checkpoint_at` | time or null | Latest checkpoint from any source |
+| `last_checkpoint_at` | time or null | Greatest occurred_at from any source, including corrected entries |
 | `created_at` | time | |
 
 ### Checkpoint
@@ -58,10 +56,10 @@ There are no user roles. Any machine the tailnet rules admit can call every oper
 | `corrects` | id or null | Client | An earlier checkpoint this one replaces |
 | `corrected_by` | id or null | Server | The checkpoint that replaced this one |
 | `occurred_at` | time | Client | When it happened |
-| `machine` | string | Server | The machine's friendly name |
+| `machine` | string | Server | Local hostname at first receipt |
 | `recorded_at` | time | Server | When the server received it |
 
-Checkpoints can't be edited or deleted. `corrected_by` and `machine` are looked up when read, so filling them in does not change the stored record.
+Checkpoints can't be edited or deleted. `corrected_by` is derived when read. Optional session, branch, commit and correction fields default to null. The source defaults to `reported`.
 
 ### Reference
 
@@ -71,15 +69,6 @@ Checkpoints can't be edited or deleted. `corrected_by` and `machine` are looked 
 | `type` | string | `repo`, `doc`, `deployment`, `session` or `other` |
 | `uri` | string | Must not contain a username or password |
 | `label` | string | Up to 100 characters, may be empty |
-
-### Machine
-
-| Field | Type | Notes |
-|---|---|---|
-| `id` | id | |
-| `name` | string | Friendly name, unique. Starts as the tailnet name |
-| `node_names` | string[] | Tailnet names that count as this machine |
-| `last_seen_at` | time | |
 
 ## Rules
 
@@ -91,18 +80,19 @@ An `inferred` checkpoint never sets the status. A project with no qualifying che
 
 ### Matching a repository to a project
 
-1. Match on `remote`.
-2. If nothing matches, match on `root_commit`, but only against projects that have no remote. The new remote is then added to that project.
-3. If nothing matches, create an unconfirmed project.
+The only automatic match is an exact normalised Git remote. Never match by name, description, folder or commit. One remote belongs to at most one live project. A project can have several remotes after a merge or explicit edit.
 
-Two repositories with different remotes are never joined automatically, because forks and templates share a first commit.
+- A checkpoint with an unknown remote creates an unconfirmed project. A read returns `not_found`.
+- Forks and renamed remotes start separately unless someone attaches the new remote to the existing project or merges the projects.
+- Without a usable remote, supply a project id. The CLI can get it from a local link or an explicit argument.
 
 **Remote values** are normalised to `host/path`. The scheme, credentials, port and `.git` are removed, and the host is lower-cased. The path is lower-cased for `github.com`, `gitlab.com` and `bitbucket.org` only. For example, `git@github.com:Acme/Widget.git` becomes `github.com/acme/widget`. The CLI normalises before sending, so credentials in a remote URL never leave the machine. The server normalises again.
 
-**Root commit** is the earliest commit with no parent, reachable from `HEAD`. It is left out for shallow clones, where it would be wrong.
+Use the fetch URL of `origin`, or of the sole remote if there is no `origin`. Treat ambiguous, local filesystem and unparseable remotes as unavailable. Strip query strings and fragments before queuing or sending. Accept canonical `host/path`, SSH shorthand and Git, SSH or HTTP(S) URLs. Never include raw URLs in diagnostics.
 
 ### Corrections
 
+- A correction is a new checkpoint with its own occurrence time. Recompute status for both affected projects.
 - A correction may belong to a different project, which fixes a checkpoint recorded in the wrong place.
 - A checkpoint can be corrected once. To change it again, correct the correction.
 - An `inferred` checkpoint can't correct a `reported` one.
@@ -114,13 +104,13 @@ Errors use `application/problem+json` with `status`, `title`, `detail` and a sta
 | HTTP | `code` | Meaning |
 |---|---|---|
 | 400 | `malformed_request` | Not valid JSON, or an unknown query parameter |
-| 403 | `unknown_caller` | The tailnet could not identify the machine |
 | 404 | `not_found` | No such record |
 | 409 | `id_conflict` | This checkpoint id exists with different content |
 | 409 | `already_corrected` | The target already has a correction |
-| 409 | `name_taken` | The slug or machine name is in use |
+| 409 | `name_taken` | The slug is in use |
 | 409 | `identity_taken` | Another project has this repository |
-| 409 | `invalid_merge` | Merging into itself, or into a project already merged away |
+| 409 | `invalid_merge` | Merging into itself or using a retired source or target |
+| 409 | `project_merged` | Other write through a retired id or slug. The problem includes the live `project_id` |
 | 422 | `invalid_field` | A value breaks a rule in this document |
 | 422 | `invalid_time` | `occurred_at` is more than 5 minutes in the future |
 | 422 | `invalid_correction` | The target does not exist, or the source rule is broken |
@@ -140,7 +130,7 @@ Errors use `application/problem+json` with `status`, `title`, `detail` and a sta
 
 | Operation | Purpose |
 |---|---|
-| `GET /v1/health` | Check the server and who it thinks you are |
+| `GET /v1/health` | Check server health and hostname |
 | `GET /v1/kinds` | List the top-level kinds |
 | `GET /v1/projects` | Search projects |
 | `POST /v1/projects` | Create a project explicitly |
@@ -153,24 +143,21 @@ Errors use `application/problem+json` with `status`, `title`, `detail` and a sta
 | `POST /v1/checkpoints` | Record a checkpoint |
 | `GET /v1/checkpoints` | Read history, for one project or all |
 | `GET /v1/stale` | List projects that need attention |
-| `GET /v1/machines` | List machines |
-| `PATCH /v1/machines/{machine}` | Rename or combine machines |
 
-Any operation may also return `malformed_request`, `unknown_caller` or `internal`.
+Any operation may also return `malformed_request` or `internal`. Project edits and reference writes may return `project_merged`.
 
 ### `POST /v1/checkpoints`
 
 The central operation. It finds or creates the project and records the checkpoint in one step, so a checkpoint made offline needs no earlier lookup.
 
-`project` holds either `id`, or `identities` with a `name` to use if the project is new.
+`project` holds either `id` alone, or `identities` containing one remote with a `name` to use if the project is new.
 
 ```json
 {
   "id": "019b66f2-7c1e-7a40-9d52-3f0c8a1be711",
   "project": {
     "identities": [
-      {"type": "remote", "value": "github.com/acme/widget"},
-      {"type": "root_commit", "value": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}
+      {"type": "remote", "value": "github.com/acme/widget"}
     ],
     "name": "widget"
   },
@@ -191,15 +178,17 @@ The central operation. It finds or creates the project and records the checkpoin
 | `201` | Recorded |
 | `200` | This id was already recorded with the same content, so nothing changed |
 
-Both return `checkpoint`, `project` and `project_created`. A checkpoint sent to a merged-away project is recorded against the project it was merged into.
+Both return `checkpoint`, `project` and `project_created`. Only a newly created project sets `project_created` to true. A checkpoint sent to a merged-away project is recorded against the project it was merged into.
 
-"Same content" compares the request as first received. A retry matches even if the project has since been renamed or merged.
+Compare the parsed request with the original before resolving the project or checking correction state. Ignore JSON formatting and object key order. A changed field gives `id_conflict`. A replay returns the original checkpoint with its current correction link, the current live project and `project_created: false`, even after a rename or merge.
+
+Check the id, resolve or create the project, validate the correction and insert the checkpoint in one transaction. A failed write leaves no project behind. Concurrent retries record one checkpoint and only one correction per target can succeed.
 
 Errors: `not_found` for an unknown project id, `id_conflict`, `already_corrected`, `invalid_field`, `invalid_time`, `invalid_correction`.
 
 ### `GET /v1/checkpoints`
 
-Returns checkpoints, newest `occurred_at` first. Without `project`, this is the timeline across everything.
+Returns checkpoints, newest first by the same three fields used for current status, including corrected entries. Without `project`, this is the timeline across everything.
 
 | Parameter | Meaning |
 |---|---|
@@ -216,7 +205,7 @@ Returns projects, most recent `last_checkpoint_at` first. Merged-away projects a
 
 | Parameter | Meaning |
 |---|---|
-| `q` | Words found in the name, slug, description, tags or remote. All must match |
+| `q` | Split on whitespace. Each word must be a case-insensitive substring of the name, slug, description, a tag or a remote |
 | `kind`, `status` | Exact match |
 | `tag` | Exact match; may repeat, and all must match |
 | `machine` | Has at least one checkpoint from this machine |
@@ -231,6 +220,8 @@ For work with no repository, or to register a project before its first checkpoin
 
 Request: `name` (required), `description`, `kind`, `tags`, `identities`.
 
+Omitted description, kind, tags and identities default to empty text, null and two empty arrays respectively. Tags and identities are sets.
+
 Returns `201` with the project. Errors: `identity_taken`, `invalid_field`.
 
 This is not safe to retry blindly: without `identities`, a retry creates a second project.
@@ -243,23 +234,23 @@ A merged-away id or slug returns the project it was merged into. Errors: `not_fo
 
 ### `PATCH /v1/projects/{project}`
 
-Changes only the fields sent: `name`, `slug`, `description`, `kind`, `confirmed`, `add_tags`, `remove_tags`, `add_identities`. Renaming does not change the slug.
+Changes only the fields sent: `name`, `slug`, `description`, `kind`, `confirmed`, `add_tags`, `remove_tags`, `add_identities`. Renaming does not change the slug. Null clears the kind. Apply tag removals before additions. Only the owner should set `confirmed`. Project edits keep no history.
 
 Returns `200` with the project. Errors: `not_found`, `name_taken`, `identity_taken`, `invalid_field`.
-
-Project details are current values only. Unlike checkpoints, earlier values are not kept.
 
 ### `POST /v1/projects/{project}/merge`
 
 Request: `into`, an id or slug. Owner only.
 
-The target gains the source's identities, references and tags. Its own name, description and kind stay. Checkpoints keep their original `project_id` and appear in the target's history, and the target's status is worked out again from both.
+Keep the target’s name, slug, description, kind and confirmation. Combine references, tags and remotes. For duplicate references by type and URI, keep the target copy. Checkpoints keep their original `project_id` and appear in the target's history, and the target's status is worked out again from both.
+
+Merge atomically and permanently. Reserve retired slugs. Reads and new checkpoints follow the entire merge chain to the live target. Include all retired ids in `merged_from`. Reject edits and reference writes through retired aliases with `project_merged`. Reject merges involving a retired project with `invalid_merge`.
 
 Returns `200` with the target. Errors: `not_found`, `invalid_merge`.
 
 ### `POST /v1/projects/{project}/references`
 
-Request: `type`, `uri`, `label`. Returns `201` with the reference, or `200` with the existing one if the project already has the same `type` and `uri`.
+Request: `type`, `uri`, optional `label` (default empty). Returns `201` with the reference, or `200` with the existing one if the project already has the same `type` and `uri`.
 
 Errors: `not_found`, `invalid_field`.
 
@@ -269,41 +260,31 @@ Removes the pointer, never the thing it points to. Returns `204`. Errors: `not_f
 
 ### `GET /v1/resolve`
 
-Parameters: `remote`, `root_commit`, at least one. Uses the matching rules above but never creates or changes anything.
+Required parameter: `remote`. Uses the matching rules above but never creates or changes anything.
 
 Returns `200` with the project. Errors: `not_found`, `invalid_field`.
 
 ### `GET /v1/stale`
 
-Parameter: `quiet_days`, default 14.
+Parameter: `quiet_days`, a positive integer, default 14. Measure days as 24 hours from server time. Each detail is a short explanation for display.
 
 Returns `items`, each with `project`, `reason` and `detail`. It is not paged.
 
 | `reason` | Meaning |
 |---|---|
 | `quiet` | Status is `active`, with no checkpoint for `quiet_days` |
-| `mismatch` | A later inferred checkpoint has a different status |
+| `mismatch` | The latest uncorrected inference follows the current report and disagrees with it, using the status ordering. Requires a current report |
 | `unconfirmed` | Waiting for the owner to accept it |
 
-A project with several reasons appears once per reason. `mismatch` can't occur until the sweep exists. Errors: `invalid_field`.
+A project with several reasons appears once per reason. An agent can supply an inference with `--inferred` before sweep exists. Errors: `invalid_field`.
 
 ### `GET /v1/kinds`
 
 Returns `items`, a list of names. Kinds are set in the server's configuration, so agents can't add them. The starting list is `app`, `tool`, `infrastructure`, `research`, `content` and `experiment`.
 
-### `GET /v1/machines`
-
-Returns `items`, a list of machines. It is not paged.
-
-### `PATCH /v1/machines/{machine}`
-
-Request: `name`, `add_node_names`. Owner only. Adding a node name that belongs to another machine moves it, along with its checkpoints. A machine left with no node names is removed.
-
-Returns `200` with the machine. Errors: `not_found`, `name_taken`, `invalid_field`.
-
 ### `GET /v1/health`
 
-Returns `version`, `mode` (`tailnet` or `local`), `machine` (the caller's friendly name) and `time`.
+Returns `version`, `mode` (`local`), `machine` (local hostname) and `time`.
 
 ## CLI commands
 
@@ -311,19 +292,21 @@ Returns `version`, `mode` (`tailnet` or `local`), `machine` (the caller's friend
 
 | Topic | Rule |
 |---|---|
-| `--json` | Prints the API response body unchanged on stdout. Errors print the problem document on stderr |
+| `--json` | Print the final API response on stdout, empty for 204. A queued checkpoint prints `{"queued":true,"id":"…"}`. Print errors as problem documents on stderr |
 | Default output | Short text for people, not a stable format |
 | Messages | Warnings and progress go to stderr |
-| `--server <url>` | Overrides the configured server for one call |
+| `--server <url>` | Override the configured loopback URL for one call. Default `http://127.0.0.1:7337` |
 | Prompts | Never, except for commands marked owner only. Those ask in a terminal, and need `--yes` elsewhere |
+
+Map HTTP 400 and 422 to exit 6, 404 to 3, 409 to 4 and 500 to 1, except for queued writes. Local errors use the same problem shape with status omitted and codes `usage`, `project_required`, `unreachable` or `internal`.
 
 **Choosing the project.** Commands taking `[project]` use the first that applies:
 
 1. The id or slug given.
-2. A link made for this folder, or its nearest linked parent, with `rhap link`.
-3. The git repository containing this folder, using the remote `origin`, or the only remote if there is just one.
+2. A local link to a project id for this repository root or, outside Git, this folder or its nearest linked parent. Never inherit a link from outside the repository.
+3. The repository's normalised remote. For a checkpoint send the remote directly, using the last path component as the proposed name (truncate to 100 characters). For reads use `resolve`.
 
-If none applies, the command exits with code 3 and suggests `rhap add`. A worktree resolves to the same project as its main checkout.
+If none applies, exit 3 with CLI problem code `project_required` and suggest `rhap add`. An unknown remote on a read exits 3 with `not_found`, but the first checkpoint can create its project. Use the main checkout's root for links across worktrees. No subfolder projects within a repository.
 
 **Choosing the agent.** `--agent`, then the `RHAP_AGENT` variable, then `human` in a terminal, otherwise `unknown`.
 
@@ -335,7 +318,7 @@ If none applies, the command exits with code 3 and suggests `rhap add`. A worktr
 | 3 | Not found |
 | 4 | Conflict |
 | 5 | Server unreachable |
-| 6 | Rejected as invalid, or caller not recognised |
+| 6 | Rejected as invalid |
 
 ### Everyday commands
 
@@ -347,18 +330,18 @@ If none applies, the command exits with code 3 and suggests `rhap add`. A worktr
 | `rhap log [project]` | Shows history. `--all` covers every project | `GET /v1/checkpoints` |
 | `rhap stale` | Lists projects needing attention. `--days <n>` | `GET /v1/stale` |
 
-**`rhap checkpoint` options:** `--agent`, `--session`, `--corrects <id>`, `--at <time>` and `--inferred`. The CLI fills in the id, time, branch, commit and repository. When `[project]` is a slug, it is looked up first, so that form can't be queued offline.
+**`rhap checkpoint` options:** `--agent`, `--session`, `--corrects <id>`, `--at <time>` and `--inferred`. The CLI fills in the id, time, branch, commit and repository. Use the current checkout’s branch and HEAD commit when available, otherwise null for each missing value. Resolve a slug to an id before enqueueing. If lookup fails offline, exit 5 without queuing. An id or link needs no lookup.
 
-**`rhap find` options:** `--kind`, `--status`, `--tag` (may repeat), `--machine`, `--unconfirmed`, `--limit`.
+**`rhap find` options:** `--kind`, `--status`, `--tag` (may repeat), `--machine`, `--unconfirmed`, `--limit`, `--cursor`.
 
-**`rhap log` options:** `--machine`, `--agent`, `--source`, `--status`, `--since`, `--until`, `--limit`. Times accept a date or an age such as `30d`.
+**`rhap log` options:** `--machine`, `--agent`, `--source`, `--status`, `--since`, `--until`, `--limit`, `--cursor`. Times accept UTC timestamps, dates at midnight UTC or ages such as `30d` before now. Each find or log call returns one page.
 
 ### Managing projects
 
 | Command | Does | API |
 |---|---|---|
 | `rhap add <name>` | Creates a project and links this folder to it. `--no-link` skips the link | `POST /v1/projects` |
-| `rhap edit [project]` | Changes details: `--name`, `--slug`, `--description`, `--kind`, `--tag`, `--untag` | `PATCH /v1/projects/{project}` |
+| `rhap edit [project]` | Changes details: `--name`, `--slug`, `--description`, `--kind`, `--tag`, `--untag`, `--add-remote <url>` (normalised locally) | `PATCH /v1/projects/{project}` |
 | `rhap confirm [project]` | Accepts a project. Owner only | `PATCH /v1/projects/{project}` |
 | `rhap merge <project> --into <project>` | Folds one into another. Owner only | `POST /v1/projects/{project}/merge` |
 | `rhap ref add [project] --type <t> --uri <u>` | Adds a reference. `--label` | `POST /v1/projects/{project}/references` |
@@ -367,30 +350,30 @@ If none applies, the command exits with code 3 and suggests `rhap add`. A worktr
 | `rhap unlink` | Removes that tie | None |
 | `rhap kinds` | Lists the kinds | `GET /v1/kinds` |
 
-`rhap add` includes the repository's identities when run inside one. Links are kept in the CLI's configuration, so no file is added to the project folder.
+`rhap add` includes the selected remote when available and otherwise creates a confirmed project without identities. Inside Git, add, link and unlink always act on the repository root. After publishing a linked repository, use `rhap edit --add-remote <url>` to make it discoverable from other checkouts. Links are kept in the CLI's configuration, so no file is added to the project folder.
 
-### Machine and client
+### Client
 
 | Command | Does | API |
 |---|---|---|
-| `rhap machine list` | Lists machines | `GET /v1/machines` |
-| `rhap machine edit <machine>` | `--name`, `--add-node <name>`. Owner only | `PATCH /v1/machines/{machine}` |
 | `rhap config set server <url>` | Sets the server address | None |
 | `rhap config show` | Shows configuration and file locations | None |
 | `rhap queue list` | Shows waiting and rejected checkpoints | None |
 | `rhap queue flush` | Sends waiting checkpoints now | `POST /v1/checkpoints` |
 | `rhap queue drop <id>` | Discards one that never reached the server. Owner only | None |
-| `rhap doctor` | Checks the connection, machine identity, clock, queue and project match | `GET /v1/health`, `GET /v1/resolve` |
+| `rhap doctor` | Checks the connection, local hostname, clock, queue and project match | `GET /v1/health`, `GET /v1/resolve` |
 | `rhap instructions` | Prints the custom instruction | None |
 | `rhap version` | Prints the CLI version | None |
 
+For local commands, `--json` prints an object with the requested values, `items` for a list and `{}` for a successful change with no output. Doctor reports health, queue counts and project match. Instructions and version use `instructions` and `version` respectively.
+
 ### Offline queue
 
-- Only checkpoints are queued. Other commands exit with code 5 when the server is unreachable.
-- A checkpoint is written to the queue before it is sent, and removed once the server confirms it. A crash can't lose it, and its id prevents a duplicate.
-- Any later `rhap` command that reaches the server first sends what is waiting, oldest first, for up to 2 seconds.
-- A timeout, connection failure or `internal` error leaves the item waiting.
-- Any other error moves it to rejected, where it stays until you drop it. `rhap doctor` and every checkpoint warn while rejected items exist.
+- Only checkpoints are queued. Other commands requiring the server exit with code 5 when the server is unreachable.
+- Before sending, atomically save the original request and server URL in one file per checkpoint. If saving fails, exit 1. Remove it only after a 201 or 200. Never regenerate the id, time, Git metadata or project selector on retry.
+- Use one sender at a time. Once per command that contacts the server, flush waiting entries for that URL only, oldest first, for up to 2 seconds. Explicit `queue flush` has no two-second budget. List entries for all URLs with their id, URL, state and any rejection problem.
+- A timeout, connection failure or `internal` error leaves the item waiting and stops the flush. A newly saved checkpoint still waiting returns exit 0. Explicit flush exits 5 if delivery is unavailable.
+- Any other error moves it to rejected, where it stays until you drop it. Continue with later items. Return the corresponding error for a rejected foreground checkpoint. Explicit flush exits 6 for new rejections if no items remain waiting for that URL. `rhap doctor` and every checkpoint warn while rejected items exist.
 
 Nothing runs in the background, so a queued checkpoint waits until `rhap` is next used on that machine.
 
@@ -403,22 +386,17 @@ Nothing runs in the background, so a queued checkpoint waits until `rhap` is nex
 | 3 | A checkpoint from yesterday arriving today does not replace today's status |
 | 4 | Correcting the latest checkpoint changes the status and keeps both in history |
 | 5 | An inferred `shipped` leaves an `active` project active, and lists it as `mismatch` |
-| 6 | The same repository on two machines, over SSH and HTTPS, gives one project |
+| 6 | Two local checkouts of the same remote over SSH and HTTPS give one project |
 | 7 | A fork with a different remote gives a second project |
 | 8 | A remote URL containing a token is never sent or stored with it |
-| 9 | A checkpoint made offline keeps its original time, machine and commit when it arrives |
+| 9 | With the server stopped, a checkpoint returns queued JSON and exit 0. On the next server call after restart it arrives once with the original time and commit and the local hostname |
 | 10 | After a merge, both old slugs open the same project with the full history |
 | 11 | No API operation can edit or delete a checkpoint |
-
-## Open questions
-
-| Question | Assumed here |
-|---|---|
-| Are the six kinds right? | Yes, and they can change in configuration |
-| Are the five statuses enough? | Yes. Changing direction is an `active` checkpoint with a summary |
-| How is a secret removed from a summary? | Not through the API. It needs a manual redaction on the server, still to be designed |
-| Should project edits keep history? | No, only checkpoints do |
-| Can a merge be undone? | Not in v1, though original project ids are kept |
+| 12 | In a repository without a remote or link, `rhap get` exits 3 without creating a project. After `rhap add`, a checkpoint from a subfolder uses the linked id |
+| 13 | After A merges into B and B into C, a checkpoint to A lands on C. A direct edit to A returns `project_merged` |
+| 14 | Replaying a checkpoint after a merge returns 200 and the live project, without creating a second history entry |
+| 15 | A call with a different server URL leaves the original queue untouched |
+| 16 | The server refuses a non-loopback bind |
 
 ## References
 
@@ -426,4 +404,3 @@ Nothing runs in the background, so a queued checkpoint waits until `rhap` is nex
 - [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457)
 - [RFC 9562: UUIDs, including version 7](https://www.rfc-editor.org/rfc/rfc9562)
 - [RFC 3339: Timestamps](https://www.rfc-editor.org/rfc/rfc3339)
-- [Tailscale `tsnet`](https://pkg.go.dev/tailscale.com/tsnet)
