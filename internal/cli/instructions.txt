@@ -3,6 +3,7 @@ Projects are tracked in Rhapsode through the `rhap` command.
   On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
 - When something ships, pauses, blocks, starts or changes direction, run
   `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
+  For --agent, use claude-code in Claude Code, codex in Codex, or your own name otherwise.
   Use active, paused, blocked, shipped or abandoned. For a change of direction,
   use active and explain the change. A queued checkpoint needs no resubmission.
 - Do not record routine commits, and never include secrets.

@@ -1,6 +1,6 @@
 # Rhapsode: component design
 
-Status: server and CLI implemented for the single-machine proof of concept, agent verification pending. Checked against one MacBook on 2026-12-28.
+Status: Single-machine proof of concept complete. Verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 
@@ -60,6 +60,7 @@ Projects are tracked in Rhapsode through the `rhap` command.
   On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
 - When something ships, pauses, blocks, starts or changes direction, run
   `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
+  For --agent, use claude-code in Claude Code, codex in Codex, or your own name otherwise.
   Use active, paused, blocked, shipped or abandoned. For a change of direction,
   use active and explain the change. A queued checkpoint needs no resubmission.
 - Do not record routine commits, and never include secrets.

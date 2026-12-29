@@ -32,7 +32,7 @@ If the server is offline, a checkpoint with a remote, local link or project ID i
 
 ## Connect an agent
 
-Put the `rhap` binary on the agent's PATH and run `rhap instructions` for the text to paste into its custom instructions. The proof of concept still needs a live check with Claude Code and Codex.
+Put the `rhap` binary on the agent's PATH and run `rhap instructions` for the text to paste into its custom instructions. Use `CLAUDE.md` for Claude Code and `AGENTS.md` for Codex. Both agents need shell access to run `rhap` and reach the local server.
 
 ## Verify
 
@@ -40,6 +40,16 @@ Put the `rhap` binary on the agent's PATH and run `rhap instructions` for the te
 go test -race ./...
 go vet ./...
 ```
+
+### Live agent handoff
+
+The live test requires signed-in `claude` and `codex` CLIs on PATH. It uses both accounts' model usage and sends synthetic project updates to the agents. It runs only when explicitly enabled.
+
+```sh
+RHAP_LIVE_AGENTS=1 go test -v ./internal/cli -run '^TestLiveAgentHandoff$' -count=1
+```
+
+The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
 
 ## References
 
