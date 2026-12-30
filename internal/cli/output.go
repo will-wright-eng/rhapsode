@@ -98,7 +98,7 @@ func printObject(w io.Writer, v object) {
 		}
 		fmt.Fprint(w, v["slug"], " · ", status, " · ", v["name"], "\n")
 	case v["summary"] != nil:
-		fmt.Fprintln(w, v["occurred_at"], v["agent"], v["source"], v["status"], v["summary"], v["id"])
+		fmt.Fprintln(w, v["occurred_at"], v["agent"], v["source"], v["event"], v["summary"], v["id"])
 		if v["corrected_by"] != nil {
 			fmt.Fprintln(w, "  corrected by", v["corrected_by"])
 		}

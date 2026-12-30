@@ -34,11 +34,11 @@ func TestContext(t *testing.T) {
 	}
 	record := func(status, summary string, args ...string) string {
 		var r api.RecordResponse
-		f.run(0, &r, append([]string{"checkpoint", "--status", status, "--summary", summary}, args...)...)
+		f.run(0, &r, append([]string{"checkpoint", "--event", status, "--summary", summary}, args...)...)
 		return r.Checkpoint.ID
 	}
-	record("active", "Oldest", "--at", "2025-01-01T00:00:00Z")
-	record("active", "Started", "--at", "2025-01-02T00:00:00Z")
+	record("started", "Oldest", "--at", "2025-01-01T00:00:00Z")
+	record("started", "Started", "--at", "2025-01-02T00:00:00Z")
 	mistake := record("shipped", "Mistake", "--at", "2025-01-03T00:00:00Z")
 	record("blocked", "Waiting on\n\naccess", "--at", "2025-01-04T00:00:00Z", "--corrects", mistake)
 	record("shipped", "Tag seen", "--at", "2025-01-05T00:00:00Z", "--inferred")
@@ -46,7 +46,7 @@ func TestContext(t *testing.T) {
 Recent checkpoints, newest first:
 - 2025-01-05, inferred by test-agent, shipped: Tag seen
 - 2025-01-04, reported by test-agent, blocked: Waiting on access
-- 2025-01-02, reported by test-agent, active: Started
+- 2025-01-02, reported by test-agent, started: Started
 `
 	if got := show(); got != want {
 		t.Fatalf("got %s", got)
@@ -75,13 +75,13 @@ func TestContextNotesActivity(t *testing.T) {
 		}
 	}
 	commit()
-	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Started")
 	expect("")
 	commit()
 	expect("latest checkpoint (1 commit)")
 	commit()
 	expect("latest checkpoint (2 commits)")
-	f.run(0, nil, "checkpoint", "--inferred", "--status", "active", "--summary", "Reviewed")
+	f.run(0, nil, "checkpoint", "--inferred", "--event", "started", "--summary", "Reviewed")
 	expect("")
 	git(t, "checkout", "-q", "HEAD~1")
 	expect("")
@@ -92,7 +92,7 @@ func TestContextWaitsForDelivery(t *testing.T) {
 	git(t, "init", "-q", "-b", "main")
 	git(t, "remote", "add", "origin", "git@github.com:org/widget.git")
 	f.offline.Store(true)
-	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Started")
 	if got := f.run(0, nil, "context"); strings.Contains(got, "no project") {
 		t.Fatal(got)
 	}
@@ -123,7 +123,7 @@ func TestDetectedAgent(t *testing.T) {
 			t.Setenv("CLAUDE_CODE_SESSION_ID", tt.claude)
 			t.Setenv("CODEX_THREAD_ID", tt.codex)
 			var r api.RecordResponse
-			f.run(0, &r, append([]string{"checkpoint", "--status", "active", "--summary", "Update"}, tt.args...)...)
+			f.run(0, &r, append([]string{"checkpoint", "--event", "started", "--summary", "Update"}, tt.args...)...)
 			session := ""
 			if r.Checkpoint.Session != nil {
 				session = *r.Checkpoint.Session

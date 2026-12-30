@@ -29,7 +29,21 @@ make uninstall
 
 ## See the score
 
-Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last 12 hours, week, month, 12 weeks or year, and your browser remembers the choice. Each dot is a checkpoint, coloured by the status it recorded. The project's current status is beside its name, and the most recently updated projects come first. The page updates itself while it is open. Filter by text, click a status in the legend to hide projects with it, or click a project or dot to open its history.
+Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last 12 hours, week, month, 12 weeks or year, and your browser remembers the choice. Each mark is a checkpoint, and its colour and shape show what happened. The project's current status is beside its name, and the most recently updated projects come first. The page updates itself while it is open. Filter by text, click an event in the legend to hide it, or click a project or mark to open its history.
+
+Each checkpoint names one event, and the project's status follows from them:
+
+| Event | Use it when | Status becomes |
+|---|---|---|
+| started | Work began or resumed | active |
+| delivered | A feature, fix or stage is finished and work continues | active |
+| decided | A choice or change of direction affects what comes next | unchanged |
+| blocked | Work can't continue without something | blocked |
+| paused | Work stopped on purpose | paused |
+| shipped | A release or the whole goal is out | shipped |
+| abandoned | Work won't resume | abandoned |
+
+Checkpoints recorded before events existed keep their original label, so some say `active` and appear as a small dot. `rhap checkpoint --status` still works for agents with older instructions.
 
 A project without new checkpoints is demoted in steps:
 
@@ -39,7 +53,7 @@ A project without new checkpoints is demoted in steps:
 | blocked | paused | 30 days |
 | paused | abandoned | 60 more days |
 
-Shipped and abandoned projects stay as they are. The next reported checkpoint sets the status again.
+Shipped and abandoned projects stay as they are. The next reported event sets the status again.
 
 ## Record progress
 
@@ -47,9 +61,10 @@ In another terminal at the repository root, run
 
 ```sh
 ./rhap doctor
-./rhap checkpoint --status active --summary "Started the single-machine proof of concept."
+./rhap checkpoint --event started --summary "Started the single-machine proof of concept."
 ./rhap get --json
 ./rhap log --since 7d
+./rhap log --event decided
 ```
 
 The first checkpoint for an unfamiliar Git remote creates a project. For a folder without a remote, run `rhap add "Project name"` first. This links the folder in your local configuration. Use `rhap config show` to locate the configuration and queue.
@@ -92,7 +107,7 @@ rhap instructions sweep
 
 A manual sweep checks the current checkout, linked Git roots, or the paths you supply. It reports unfamiliar projects and checkouts with new commits or changed files since their latest checkpoint, and includes both as evidence for the agent to interpret. Like other reads, it can deliver previously queued checkpoints.
 
-Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. For untracked repositories, the agent asks which to add and with what status. Commits alone do not prove a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
+Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. For untracked repositories, the agent asks which to add and with what event. Commits alone do not prove a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
 
 ## Verify
 

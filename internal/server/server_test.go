@@ -68,7 +68,7 @@ func (c client) call(method, path string, data any, status int, dst any) {
 
 func checkpoint(remote string) api.RecordRequest {
 	return api.RecordRequest{
-		Entry:   api.Entry{ID: uuid.Must(uuid.NewV7()).String(), Status: "active", Summary: "Started", Source: "reported", Agent: "codex", OccurredAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)},
+		Entry:   api.Entry{ID: uuid.Must(uuid.NewV7()).String(), Event: "started", Summary: "Started", Source: "reported", Agent: "codex", OccurredAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)},
 		Project: api.Selector{Name: "Widget", Identities: []api.Identity{{Type: "remote", Value: remote}}},
 	}
 }
@@ -96,14 +96,14 @@ func TestReplayAndCorrections(t *testing.T) {
 	}
 	late := checkpoint("https://github.com/acme/widget")
 	late.OccurredAt = req.OccurredAt.Add(-24 * time.Hour)
-	late.Status = "paused"
+	late.Event = "paused"
 	if got := c.record(late, 201); got.Project.ID != first.Project.ID || *got.Project.ReportedStatus != "active" {
 		t.Fatal(got)
 	}
 	inferred := checkpoint("github.com/acme/widget")
 	inferred.OccurredAt = req.OccurredAt.Add(time.Hour)
 	inferred.Source = "inferred"
-	inferred.Status = "shipped"
+	inferred.Event = "shipped"
 	if got := c.record(inferred, 201); *got.Project.ReportedStatus != "active" {
 		t.Fatal(got)
 	}
@@ -113,7 +113,7 @@ func TestReplayAndCorrections(t *testing.T) {
 		t.Fatal(stale)
 	}
 	fix := checkpoint("github.com/acme/widget")
-	fix.Status = "blocked"
+	fix.Event = "blocked"
 	fix.OccurredAt = inferred.OccurredAt.Add(time.Hour)
 	fix.Corrects = new(req.ID)
 	if got := c.record(fix, 201); *got.Project.ReportedStatus != "blocked" {
@@ -264,14 +264,14 @@ func TestValidationAndHistoryFilters(t *testing.T) {
 	req.Summary = strings.Repeat("界", 500)
 	original := c.record(req, 201)
 	req.ID = uuid.Must(uuid.NewV7()).String()
-	req.Status = "shipped"
+	req.Event = "shipped"
 	req.OccurredAt = req.OccurredAt.Add(time.Nanosecond)
 	second := c.record(req, 201)
 	if *second.Project.Status != "shipped" {
 		t.Fatal(second)
 	}
 	var history api.Page[api.Checkpoint]
-	c.call("GET", "checkpoints?since=2025-02-01T01:00:00Z&until=2025-02-01T01:00:00.000000001Z&source=reported&machine=mac&agent=codex&status=active", nil, 200, &history)
+	c.call("GET", "checkpoints?since=2025-02-01T01:00:00Z&until=2025-02-01T01:00:00.000000001Z&source=reported&machine=mac&agent=codex&event=started", nil, 200, &history)
 	if len(history.Items) != 1 || history.Items[0].ID != original.Checkpoint.ID {
 		t.Fatal(history)
 	}

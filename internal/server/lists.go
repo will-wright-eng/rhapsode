@@ -76,17 +76,20 @@ func (r *request) history() (any, error) {
 		where += " AND live=?"
 		args = append(args, id)
 	}
-	if q.Has("status") && !validStatus(q.Get("status")) {
-		return nil, invalid("status")
+	if event := q.Get("event"); q.Has("event") && !api.ValidEvent(event) && event != api.LegacyActive {
+		return nil, invalid("event")
 	}
 	if q.Has("source") && q.Get("source") != "reported" && q.Get("source") != "inferred" {
 		return nil, invalid("source")
 	}
-	for _, key := range []string{"machine", "agent", "source", "status"} {
+	for _, key := range []string{"machine", "agent", "source", "event"} {
 		if q.Has(key) {
-			if key == "machine" {
+			switch key {
+			case "machine":
 				where += " AND machine=?"
-			} else {
+			case "event":
+				where += " AND coalesce(entry->>'event',entry->>'status')=?"
+			default:
 				where += " AND entry->>'" + key + "'=?"
 			}
 			args = append(args, q.Get(key))
@@ -235,8 +238,9 @@ func (r *request) stale() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if latest[0].Source == "inferred" && latest[0].Status != *p.ReportedStatus {
-			items = append(items, api.Stale{Project: p, Reason: "mismatch", Detail: fmt.Sprintf("Inferred %s after reported %s", latest[0].Status, *p.ReportedStatus)})
+		inferred := api.StatusAfter(latest[0].Event)
+		if latest[0].Source == "inferred" && inferred != "" && inferred != *p.ReportedStatus {
+			items = append(items, api.Stale{Project: p, Reason: "mismatch", Detail: fmt.Sprintf("Inferred %s after reported %s", inferred, *p.ReportedStatus)})
 		}
 	}
 	return map[string]any{"items": items}, nil

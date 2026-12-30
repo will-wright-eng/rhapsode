@@ -87,7 +87,7 @@ func (a *app) stop(input hookInput) stopDecision {
 	}
 	return stopDecision{"block", fmt.Sprintf("Rhapsode: %s saw activity during this session that no checkpoint describes. "+
 		"Decide whether the project moved. If it did, run\n"+
-		"rhap checkpoint --status <active|paused|blocked|shipped|abandoned> --summary \"<how the project moved>\" --json\n"+
+		"rhap checkpoint --event <event> --summary \"<how the project moved>\" --json\n"+
 		"If not, say so in one sentence.\n\n%s\n%s",
 		d.Project.Slug, strings.TrimSpace(interpretation), activity.list())}
 }

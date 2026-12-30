@@ -90,7 +90,7 @@ func describe(d api.Details) string {
 	recent := []string{}
 	for _, cp := range d.Checkpoints {
 		if cp.CorrectedBy == nil && len(recent) < contextCheckpoints {
-			recent = append(recent, fmt.Sprintf("- %s, %s by %s, %s: %s", cp.OccurredAt.Format(time.DateOnly), cp.Source, oneLine(cp.Agent), cp.Status, oneLine(cp.Summary)))
+			recent = append(recent, fmt.Sprintf("- %s, %s by %s, %s: %s", cp.OccurredAt.Format(time.DateOnly), cp.Source, oneLine(cp.Agent), cp.Event, oneLine(cp.Summary)))
 		}
 	}
 	if len(recent) > 0 {

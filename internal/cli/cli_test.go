@@ -96,7 +96,7 @@ func TestOfflineDelivery(t *testing.T) {
 		Queued bool
 		ID     string
 	}
-	f.run(0, &queued, "checkpoint", "--status", "active", "--summary", "First", "--at", "2025-01-01T00:00:00Z")
+	f.run(0, &queued, "checkpoint", "--event", "started", "--summary", "First", "--at", "2025-01-01T00:00:00Z")
 	if !queued.Queued || queued.ID == "" {
 		t.Fatal(queued)
 	}
@@ -134,7 +134,7 @@ func TestOfflineDelivery(t *testing.T) {
 	if strings.TrimSpace(f.run(0, nil, "queue", "list")) != `{"items":[]}` {
 		t.Fatal("queue not empty")
 	}
-	f.run(0, nil, "checkpoint", "--status", "shipped", "--summary", "Release", "--inferred")
+	f.run(0, nil, "checkpoint", "--event", "shipped", "--summary", "Release", "--inferred")
 	if !strings.Contains(f.run(0, nil, "stale"), "mismatch") {
 		t.Fatal("missing mismatch")
 	}
@@ -155,7 +155,7 @@ func TestProjectLifecycle(t *testing.T) {
 	}
 	t.Chdir("sub")
 	var result api.RecordResponse
-	f.run(0, &result, "checkpoint", "--agent", "human", "--status", "active", "--summary", "Starting")
+	f.run(0, &result, "checkpoint", "--agent", "human", "--event", "started", "--summary", "Starting")
 	if result.Project.ID != p.ID || result.Checkpoint.Agent != "human" {
 		t.Fatal(result)
 	}
@@ -185,7 +185,7 @@ func TestRejections(t *testing.T) {
 	f.run(0, &p, "add", "Notes")
 	f.offline.Store(true)
 	f.run(0, nil, "checkpoint", "--status", "bad", "--summary", "Rejected")
-	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Accepted")
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Accepted")
 	f.offline.Store(false)
 	f.run(6, nil, "queue", "flush")
 	var q struct {
@@ -215,9 +215,9 @@ func TestLocalErrors(t *testing.T) {
 	f := setup(t)
 	f.run(2, nil, "config", "set", "server", "https://example.org")
 	f.run(2, nil, "find", "--server", "http://localhost@example.org")
-	f.run(2, nil, "checkpoint", "--status", "active")
+	f.run(2, nil, "checkpoint", "--event", "started")
 	f.run(2, nil, "edit", "--add-remote", "/local/path")
-	f.run(5, nil, "checkpoint", "unknown-slug", "--server", "http://127.0.0.1:0", "--summary", "offline", "--status", "active")
+	f.run(5, nil, "checkpoint", "unknown-slug", "--server", "http://127.0.0.1:0", "--summary", "offline", "--event", "started")
 	if strings.TrimSpace(f.run(0, nil, "queue", "list")) != `{"items":[]}` {
 		t.Fatal("queued slug")
 	}
@@ -289,7 +289,7 @@ func TestConcurrentFlushAfterLostResponse(t *testing.T) {
 		ID     string
 		Queued bool
 	}
-	f.run(0, &queued, "checkpoint", p.ID, "--status", "active", "--summary", "Started", "--server", proxy.URL)
+	f.run(0, &queued, "checkpoint", p.ID, "--event", "started", "--summary", "Started", "--server", proxy.URL)
 	if !queued.Queued {
 		t.Fatal(queued)
 	}
@@ -334,11 +334,33 @@ func TestDoctorOffline(t *testing.T) {
 		return report
 	}
 	down := []string{"--server", "http://127.0.0.1:0"}
-	f.run(0, nil, append(down, "checkpoint", "--status", "active", "--summary", "Offline")...)
+	f.run(0, nil, append(down, "checkpoint", "--event", "started", "--summary", "Offline")...)
 	if r := doctor(5, down...); r.Health != nil || r.Queue.Waiting != 1 || r.Project != p.ID {
 		t.Fatal(r)
 	}
 	if r := doctor(0); r.Health == nil || r.Health.Machine != "test-host" || r.Queue.Waiting != 1 {
 		t.Fatal(r)
+	}
+}
+
+func TestCheckpointEvent(t *testing.T) {
+	f := setup(t)
+	f.run(0, nil, "add", "Beacon")
+	for _, args := range [][]string{{}, {"--event", "active"}, {"--event", "started", "--status", "active"}} {
+		if got := f.run(2, nil, append([]string{"checkpoint", "--summary", "Update"}, args...)...); !strings.Contains(got, "delivered, decided") {
+			t.Fatalf("%v does not list the events: %s", args, got)
+		}
+	}
+	var out, stderr bytes.Buffer
+	code := cli.Run([]string{"checkpoint", "--status", "active", "--summary", "Old instructions", "--json"}, &out, &stderr)
+	var r api.RecordResponse
+	if err := json.Unmarshal(out.Bytes(), &r); code != 0 || err != nil || r.Checkpoint.Event != "active" || !strings.Contains(stderr.String(), "--event") {
+		t.Fatal(code, err, &out, &stderr)
+	}
+	f.run(0, nil, "checkpoint", "--event", "decided", "--summary", "Chose a design")
+	var log api.Page[api.Checkpoint]
+	f.run(0, &log, "log", "--event", "decided")
+	if len(log.Items) != 1 {
+		t.Fatal(log)
 	}
 }

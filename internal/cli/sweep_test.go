@@ -52,7 +52,7 @@ func TestSweepRepeat(t *testing.T) {
 	first := fixtureHead(t, ".", "first")
 	var p api.Project
 	f.run(0, &p, "add", "Beacon")
-	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Started")
 	var report findings
 	f.run(0, &report, "sweep")
 	if len(report.Items) != 0 {
@@ -79,7 +79,7 @@ func TestSweepRepeat(t *testing.T) {
 	if len(d.Checkpoints) != 1 {
 		t.Fatal("sweep added history")
 	}
-	f.run(0, nil, "checkpoint", p.ID, "--inferred", "--agent", "codex", "--status", "shipped", "--summary", "Verified a new release")
+	f.run(0, nil, "checkpoint", p.ID, "--inferred", "--agent", "codex", "--event", "shipped", "--summary", "Verified a new release")
 	for range 2 {
 		f.run(0, &report, "sweep", "--linked")
 		if len(report.Items) != 0 {
@@ -96,7 +96,7 @@ func TestSweepRepeat(t *testing.T) {
 		t.Fatal(report)
 	}
 	f.offline.Store(true)
-	f.run(0, nil, "checkpoint", "--inferred", "--status", "paused", "--summary", "Paused")
+	f.run(0, nil, "checkpoint", "--inferred", "--event", "paused", "--summary", "Paused")
 	f.run(5, nil, "sweep")
 	f.offline.Store(false)
 	f.run(0, &report, "sweep")
@@ -110,7 +110,7 @@ func TestSweepReportsChangedFiles(t *testing.T) {
 	commit := repo(t)
 	commit()
 	write(t, "old.txt", time.Hour)
-	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Started")
 	var report findings
 	f.run(0, &report, "sweep")
 	if len(report.Items) != 0 {
@@ -127,7 +127,7 @@ func TestSweepReportsChangedFiles(t *testing.T) {
 	if got := f.run(0, nil, "context"); !strings.Contains(got, "latest checkpoint (1 changed file not yet committed)") {
 		t.Fatal(got)
 	}
-	f.run(0, nil, "checkpoint", "--inferred", "--status", "active", "--summary", "Reviewed")
+	f.run(0, nil, "checkpoint", "--inferred", "--event", "started", "--summary", "Reviewed")
 	f.run(0, &report, "sweep")
 	if len(report.Items) != 0 {
 		t.Fatal(report)
@@ -165,7 +165,7 @@ func TestSweepRemoteAndMerge(t *testing.T) {
 		t.Fatal(report)
 	}
 	t.Chdir("two")
-	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Started")
 	f.run(0, &report, "sweep", "../one")
 	if len(report.Items) != 0 {
 		t.Fatal(report)

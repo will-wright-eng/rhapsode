@@ -55,8 +55,8 @@ func TestScoreShowsTheStateBesideEachProject(t *testing.T) {
 		if strings.Contains(row, "Demoted from active") != (name == "idle") {
 			t.Errorf("%s has the wrong status detail", name)
 		}
-		if !strings.Contains(row, `<circle class="active" cx=`) {
-			t.Errorf("%s event lost the colour of its reported status", name)
+		if !strings.Contains(row, `<circle class="mark started"`) {
+			t.Errorf("%s event is not shown as started", name)
 		}
 	}
 }
@@ -76,7 +76,7 @@ func TestStatusDemotesWithoutCheckpoints(t *testing.T) {
 	} {
 		c := open(t, ":memory:")
 		req := checkpoint("github.com/acme/widget")
-		req.Status, req.OccurredAt = tc.status, now.Add(-time.Duration(tc.daysAgo)*24*time.Hour)
+		req.Event, req.OccurredAt = strings.Replace(tc.status, "active", "started", 1), now.Add(-time.Duration(tc.daysAgo)*24*time.Hour)
 		p := c.record(req, 201).Project
 		since := now.Add(-time.Duration(tc.since) * 24 * time.Hour)
 		if *p.Status != tc.want || *p.ReportedStatus != tc.status || !p.StatusAt.Equal(since) {
