@@ -6,7 +6,8 @@
           {
             "type": "command",
             "command": "rhap context",
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Loading Rhapsode project status"
           }
         ]
       }

@@ -77,9 +77,10 @@ plan_hook() {
   fi
   jq --arg command "$(printf '%q' "$rhap") context" --slurpfile snippet agents/session-start.json '
     def ours: (.command? // "") | test("(^|/)rhap context$");
+    ($snippet[0].hooks.SessionStart[0].hooks[0] + {command: $command}) as $hook |
     if any(.hooks.SessionStart[]?.hooks[]?; ours)
-    then (.hooks.SessionStart[].hooks[]? | select(ours) | .command) = $command
-    else .hooks.SessionStart += ($snippet[0].hooks.SessionStart | .[0].hooks[0].command = $command)
+    then (.hooks.SessionStart[].hooks[]? | select(ours)) += $hook
+    else .hooks.SessionStart += [{hooks: [$hook]}]
     end' "$source" > "$out" || fail "Could not read $file as hook settings. Nothing was changed"
   if [ -s "$file" ] && [ "$(jq -S . "$file")" = "$(jq -S . "$out")" ]; then
     cat "$file" > "$out"

@@ -168,6 +168,7 @@ func TestInstallUpdatesInPlace(t *testing.T) {
 	h := newHome(t)
 	h.run(true)
 	h.write(".claude/CLAUDE.md", h.read(".claude/CLAUDE.md")+"\nAdded later\n")
+	h.write(".codex/hooks.json", strings.Replace(h.read(".codex/hooks.json"), "Loading Rhapsode project status", "Old name", 1))
 	h.setInstructions("Projects are tracked in Rhapsode v2.")
 	moved := filepath.Join(t.TempDir(), "rhap")
 	if err := os.Rename(h.rhap, moved); err != nil {
@@ -179,7 +180,11 @@ func TestInstallUpdatesInPlace(t *testing.T) {
 	if strings.Contains(text, "v1.") || strings.Count(text, "v2.") != 1 || !strings.HasPrefix(text, notes) || !strings.HasSuffix(text, "\nAdded later\n") {
 		t.Fatal(text)
 	}
-	start := commands(t, h.read(".codex/hooks.json"), "SessionStart")
+	hooks := h.read(".codex/hooks.json")
+	if strings.Contains(hooks, "Old name") || strings.Count(hooks, "Loading Rhapsode project status") != 1 {
+		t.Fatal(hooks)
+	}
+	start := commands(t, hooks, "SessionStart")
 	if len(start) != 2 || start[1] != moved+" context" {
 		t.Fatal(start)
 	}
