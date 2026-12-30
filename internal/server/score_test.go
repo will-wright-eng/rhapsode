@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/will-wright-eng/rhapsode/internal/api"
 )
 
 func (c client) score() string {
@@ -32,55 +30,71 @@ func (c client) scoreFor(name string) string {
 	return w.Body.String()
 }
 
-func TestScoreGroups(t *testing.T) {
+func TestScoreShowsTheStateBesideEachProject(t *testing.T) {
 	c := open(t, ":memory:")
 	if !strings.Contains(c.score(), "No projects yet") {
 		t.Fatal("missing empty state")
 	}
 	now := time.Now().UTC()
-	add := func(name, status, source string, daysAgo int) api.Checkpoint {
+	for name, daysAgo := range map[string]int{"fresh": 1, "idle": 20} {
 		req := checkpoint("github.com/acme/" + name)
 		req.Project.Name = name
-		req.Status, req.Source = status, source
-		req.OccurredAt = now.Add(-time.Duration(daysAgo) * 24 * time.Hour)
-		return c.record(req, 201).Checkpoint
+		req.OccurredAt = now.AddDate(0, 0, -daysAgo)
+		c.record(req, 201)
 	}
-	add("started", "active", "reported", 1)
-	add("changed", "active", "reported", 40)
-	add("changed", "blocked", "reported", 13)
-	add("dormant", "active", "reported", 14)
-	add("steady", "active", "reported", 40)
-	add("steady", "active", "reported", 2)
-	add("watched", "active", "reported", 40)
-	add("watched", "shipped", "inferred", 2)
-	add("finished", "shipped", "reported", 100)
-	add("hint", "active", "inferred", 1)
-	add("reverted", "active", "reported", 40)
-	mistake := add("reverted", "shipped", "reported", 3)
-	fix := checkpoint("github.com/acme/reverted")
-	fix.Corrects, fix.OccurredAt = &mistake.ID, now.Add(-24*time.Hour)
-	c.record(fix, 201)
+	html := c.scoreFor("month")
+	if strings.Index(html, "<h2>fresh<") > strings.Index(html, "<h2>idle<") {
+		t.Error("projects are not ordered by latest checkpoint")
+	}
+	for name, status := range map[string]string{"fresh": "active", "idle": "paused"} {
+		_, row, _ := strings.Cut(html, "<h2>"+name+"<")
+		row, _, _ = strings.Cut(row, "</details>")
+		if !strings.Contains(row, "</svg>"+status+"</span>") {
+			t.Errorf("%s is not shown as %s", name, status)
+		}
+		if strings.Contains(row, "Demoted from active") != (name == "idle") {
+			t.Errorf("%s has the wrong status detail", name)
+		}
+		if !strings.Contains(row, `<circle class="active" cx=`) {
+			t.Errorf("%s event lost the colour of its reported status", name)
+		}
+	}
+}
 
-	html := c.score()
-	groups := map[string]string{}
-	for _, section := range strings.Split(html, "<section>")[1:] {
-		title, _, _ := strings.Cut(strings.SplitN(section, "<h2>", 2)[1], " · ")
-		groups[title] = section
-	}
-	for name, want := range map[string]string{
-		"started": "Moved", "changed": "Moved", "dormant": "Quiet", "steady": "Active",
-		"watched": "Active", "reverted": "Active", "finished": "At rest", "hint": "At rest",
+func TestStatusDemotesWithoutCheckpoints(t *testing.T) {
+	now := time.Now().UTC()
+	for _, tc := range []struct {
+		status  string
+		daysAgo int
+		want    string
+		since   int
+	}{
+		{"active", 13, "active", 13}, {"active", 14, "paused", 0}, {"active", 73, "paused", 59}, {"active", 74, "abandoned", 0},
+		{"blocked", 29, "blocked", 29}, {"blocked", 30, "paused", 0}, {"blocked", 90, "abandoned", 0},
+		{"paused", 59, "paused", 59}, {"paused", 60, "abandoned", 0},
+		{"shipped", 900, "shipped", 900}, {"abandoned", 900, "abandoned", 900},
 	} {
-		for title, section := range groups {
-			if got := strings.Contains(section, "<h3>"+name+"<"); got != (title == want) {
-				t.Errorf("%s in %s: %v", name, title, got)
-			}
+		c := open(t, ":memory:")
+		req := checkpoint("github.com/acme/widget")
+		req.Status, req.OccurredAt = tc.status, now.Add(-time.Duration(tc.daysAgo)*24*time.Hour)
+		p := c.record(req, 201).Project
+		since := now.Add(-time.Duration(tc.since) * 24 * time.Hour)
+		if *p.Status != tc.want || *p.ReportedStatus != tc.status || !p.StatusAt.Equal(since) {
+			t.Errorf("%s after %d days is %s since %s, want %s since %s", tc.status, tc.daysAgo, *p.Status, p.StatusAt, tc.want, since)
 		}
 	}
-	for _, text := range []string{"active → blocked, ", "Started as active, ", "No checkpoint for 14 days"} {
-		if !strings.Contains(html, text) {
-			t.Errorf("missing %q", text)
-		}
+}
+
+func TestAnyCheckpointPostponesDemotion(t *testing.T) {
+	c := open(t, ":memory:")
+	now := time.Now().UTC()
+	req := checkpoint("github.com/acme/widget")
+	req.OccurredAt = now.Add(-40 * 24 * time.Hour)
+	c.record(req, 201)
+	seen := checkpoint("github.com/acme/widget")
+	seen.Source, seen.OccurredAt = "inferred", now.Add(-2*24*time.Hour)
+	if p := c.record(seen, 201).Project; *p.Status != "active" || !p.StatusAt.Equal(req.OccurredAt) {
+		t.Fatal(*p.Status, p.StatusAt)
 	}
 }
 
@@ -108,9 +122,6 @@ func TestScoreRangeFollowsTheCookie(t *testing.T) {
 		}
 		if !strings.Contains(html, " selected>Last "+want.label+"</option>") || !strings.Contains(html, "· last "+want.label+" to ") {
 			t.Errorf("%q does not present the last %s", name, want.label)
-		}
-		if !strings.Contains(html, `<rect class="active" x="0"`) {
-			t.Errorf("%q drops the status carried into the range", name)
 		}
 	}
 }
@@ -156,9 +167,6 @@ func TestScoreIsStableWithinAMinute(t *testing.T) {
 		}
 		if first != second {
 			t.Fatal("page changed without a ledger change")
-		}
-		if !strings.Contains(first, `<rect class="active" x="7`) {
-			t.Fatal("a new checkpoint has no status bar")
 		}
 		return
 	}

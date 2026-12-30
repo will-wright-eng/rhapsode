@@ -21,7 +21,7 @@ An exact match on the normalised Git remote is the only automatic way to find a 
 | Matching by name, folder or commit | Names and folders repeat across unrelated work, and forks share commits |
 | Registering a project before its first checkpoint | An offline checkpoint would need a lookup it can't make |
 | An id file in each repository | It adds a Rhapsode file to every project |
-| Reversible merges | Remotes, tags and references are combined, so the server would need to record where each came from |
+| Reversible merges | Remotes and tags are combined, so the server would need to record where each came from |
 
 ## Consequences
 

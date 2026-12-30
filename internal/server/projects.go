@@ -3,7 +3,6 @@ package server
 import (
 	"database/sql"
 	"encoding/json"
-	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -109,7 +108,7 @@ func (r *request) project(id string) (api.Project, error) {
  FROM projects p LEFT JOIN history_view h ON h.id=(
  SELECT id FROM history_view WHERE live=p.id AND corrected_by IS NULL AND entry->>'source'='reported'
  ORDER BY occurred DESC,recorded DESC,id DESC LIMIT 1)
- WHERE p.id=?`, id).Scan(&p.ID, &p.Slug, &created, &data, &latest, &p.Status, &at)
+ WHERE p.id=?`, id).Scan(&p.ID, &p.Slug, &created, &data, &latest, &p.ReportedStatus, &at)
 	if err != nil {
 		return p, err
 	}
@@ -132,7 +131,8 @@ func (r *request) project(id string) (api.Project, error) {
 		if e != nil {
 			return p, e
 		}
-		p.StatusAt = &t
+		status, since := demote(*p.ReportedStatus, t, *p.LastCheckpointAt, r.now)
+		p.Status, p.StatusAt = &status, &since
 	}
 	return p, nil
 }
@@ -276,12 +276,6 @@ func (r *request) merge() (any, error) {
 	if _, err = r.Exec("UPDATE projects SET live=? WHERE live=?", to, from); err != nil {
 		return nil, err
 	}
-	if _, err = r.Exec("UPDATE OR IGNORE refs SET project=? WHERE project=?", to, from); err != nil {
-		return nil, err
-	}
-	if _, err = r.Exec("DELETE FROM refs WHERE project=?", from); err != nil {
-		return nil, err
-	}
 	target, err := r.project(to)
 	if err != nil {
 		return nil, err
@@ -296,7 +290,7 @@ func (r *request) details() (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := api.Details{References: []api.Reference{}}
+	var d api.Details
 	d.Project, err = r.project(id)
 	if err != nil {
 		return nil, err
@@ -306,70 +300,5 @@ func (r *request) details() (any, error) {
 		return nil, err
 	}
 	d.Checkpoints, err = r.entries("live=?", []any{id}, 10, 0)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.Query("SELECT id,type,uri,label FROM refs WHERE project=? ORDER BY id", id)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var ref api.Reference
-		if err = rows.Scan(&ref.ID, &ref.Type, &ref.URI, &ref.Label); err != nil {
-			return nil, err
-		}
-		d.References = append(d.References, ref)
-	}
-	return d, rows.Err()
-}
-
-func (r *request) reference() (any, error) {
-	id, err := r.lookup(r.PathValue("project"), rejectEdit)
-	if err != nil {
-		return nil, err
-	}
-	var ref api.Reference
-	if err = r.decode(&ref.ReferenceInput); err != nil {
-		return nil, err
-	}
-	if !slices.Contains([]string{"repo", "doc", "deployment", "session", "other"}, ref.Type) {
-		return nil, invalid("type")
-	}
-	u, err := url.Parse(ref.URI)
-	if err != nil || u.Scheme == "" || u.User != nil {
-		return nil, invalid("uri")
-	}
-	if utf8.RuneCountInString(ref.Label) > 100 {
-		return nil, invalid("label")
-	}
-	err = r.QueryRow("SELECT id,label FROM refs WHERE project=? AND type=? AND uri=?", id, ref.Type, ref.URI).Scan(&ref.ID, &ref.Label)
-	if err != sql.ErrNoRows {
-		return ref, err
-	}
-	key, err := uuid.NewV7()
-	if err != nil {
-		return nil, err
-	}
-	ref.ID = key.String()
-	_, err = r.Exec("INSERT INTO refs VALUES(?,?,?,?,?)", ref.ID, id, ref.Type, ref.URI, ref.Label)
-	r.status = 201
-	return ref, err
-}
-
-func (r *request) removeReference() (any, error) {
-	id, err := r.lookup(r.PathValue("project"), rejectEdit)
-	if err != nil {
-		return nil, err
-	}
-	result, err := r.Exec("DELETE FROM refs WHERE project=? AND id=?", id, r.PathValue("reference"))
-	if err != nil {
-		return nil, err
-	}
-	n, err := result.RowsAffected()
-	if n == 0 {
-		return nil, missing()
-	}
-	r.status = 204
-	return nil, err
+	return d, err
 }

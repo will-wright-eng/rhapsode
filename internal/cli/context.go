@@ -68,6 +68,9 @@ func describe(d api.Details) string {
 	status := "has no reported status"
 	if d.Project.Status != nil {
 		status = "is " + *d.Project.Status
+		if reported := d.Project.ReportedStatus; reported != nil && *reported != *d.Project.Status {
+			status += fmt.Sprintf(", demoted from %s after no checkpoint since %s", *reported, d.Project.LastCheckpointAt.Format(time.DateOnly))
+		}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Rhapsode project ledger: %s (%s) %s.", oneLine(d.Project.Name), d.Project.Slug, status)

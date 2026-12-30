@@ -42,7 +42,7 @@ func TestContext(t *testing.T) {
 	mistake := record("shipped", "Mistake", "--at", "2025-01-03T00:00:00Z")
 	record("blocked", "Waiting on\n\naccess", "--at", "2025-01-04T00:00:00Z", "--corrects", mistake)
 	record("shipped", "Tag seen", "--at", "2025-01-05T00:00:00Z", "--inferred")
-	want := `Rhapsode project ledger: widget (widget) is blocked.
+	want := `Rhapsode project ledger: widget (widget) is abandoned, demoted from blocked after no checkpoint since 2025-01-05.
 Recent checkpoints, newest first:
 - 2025-01-05, inferred by test-agent, shipped: Tag seen
 - 2025-01-04, reported by test-agent, blocked: Waiting on access

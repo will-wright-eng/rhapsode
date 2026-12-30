@@ -93,10 +93,6 @@ func (s *Server) Handler() http.Handler {
 				json.NewEncoder(w).Encode(p)
 				return
 			}
-			if req.status == 204 {
-				w.WriteHeader(204)
-				return
-			}
 			if html, ok := result.(document); ok {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.Header().Set("Content-Security-Policy", scorePolicy)
@@ -118,8 +114,6 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /v1/projects/{project}", "", (*request).details)
 	handle("PATCH /v1/projects/{project}", "", (*request).edit)
 	handle("POST /v1/projects/{project}/merge", "", (*request).merge)
-	handle("POST /v1/projects/{project}/references", "", (*request).reference)
-	handle("DELETE /v1/projects/{project}/references/{reference}", "", (*request).removeReference)
 	handle("GET /v1/resolve", "remote", (*request).resolve)
 	handle("POST /v1/checkpoints", "", (*request).record)
 	handle("GET /v1/checkpoints", "project machine agent source status since until limit cursor", (*request).history)

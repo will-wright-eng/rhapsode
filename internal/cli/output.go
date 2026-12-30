@@ -76,12 +76,10 @@ func printObject(w io.Writer, v object) {
 		if p["description"] != "" {
 			fmt.Fprintln(w, p["description"])
 		}
-		for _, key := range []string{"references", "checkpoints"} {
-			items, _ := v[key].([]any)
-			for _, item := range items {
-				if obj, ok := item.(object); ok {
-					printObject(w, obj)
-				}
+		items, _ := v["checkpoints"].([]any)
+		for _, item := range items {
+			if obj, ok := item.(object); ok {
+				printObject(w, obj)
 			}
 		}
 	case v["slug"] != nil:
@@ -95,8 +93,6 @@ func printObject(w io.Writer, v object) {
 		if v["corrected_by"] != nil {
 			fmt.Fprintln(w, "  corrected by", v["corrected_by"])
 		}
-	case v["uri"] != nil:
-		fmt.Fprintln(w, v["type"], v["uri"], v["label"], v["id"])
 	case v["context"] != nil:
 		fmt.Fprintln(w, v["context"])
 	case v["instructions"] != nil:

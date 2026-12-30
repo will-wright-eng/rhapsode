@@ -55,10 +55,6 @@ func (a *app) send(ctx context.Context, method, path string, body json.RawMessag
 		return nil, local("unreachable", "Could not read response from "+a.server)
 	}
 	switch res.StatusCode {
-	case 204:
-		if method == "DELETE" {
-			return nil, nil
-		}
 	case 200, 201:
 		if json.Valid(data) {
 			return data, nil

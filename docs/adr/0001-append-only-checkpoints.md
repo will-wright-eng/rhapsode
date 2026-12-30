@@ -10,7 +10,7 @@ Checkpoints are never edited or deleted.
 
 - **The client generates each id**, a UUIDv7, before sending. The server stores a hash of the original request. The same id with the same content returns the existing checkpoint, and different content is refused as `id_conflict`.
 - **A fix is a new checkpoint** that names the one it corrects. Each checkpoint can be corrected once, so a second fix corrects the first.
-- **Status is derived, never stored.** A project's status comes from its latest uncorrected reported checkpoint, ordered by when the work happened, not when it arrived.
+- **Status is derived, never stored.** A project's status comes from its latest uncorrected reported checkpoint, ordered by when the work happened, not when it arrived. [ADR 0003](0003-demote-idle-projects.md) adds demotion over time.
 
 ## Alternatives
 

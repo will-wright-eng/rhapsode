@@ -8,7 +8,7 @@ import (
 	"github.com/will-wright-eng/rhapsode/internal/api"
 )
 
-func TestOpenUpgradesLedgerWithConfirmedColumn(t *testing.T) {
+func TestOpenUpgradesOlderLedgers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ledger.db")
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -22,7 +22,16 @@ func TestOpenUpgradesLedgerWithConfirmedColumn(t *testing.T) {
  created TEXT NOT NULL,
  details TEXT NOT NULL
 );
-INSERT INTO projects VALUES('old','old','old',0,'2026-12-01T00:00:00.000000000Z','{"name":"Old"}')`)
+INSERT INTO projects VALUES('old','old','old',0,'2026-12-01T00:00:00.000000000Z','{"name":"Old"}');
+CREATE TABLE refs (
+ id TEXT PRIMARY KEY,
+ project TEXT NOT NULL REFERENCES projects(id),
+ type TEXT NOT NULL,
+ uri TEXT NOT NULL,
+ label TEXT NOT NULL,
+ UNIQUE(project,type,uri)
+);
+INSERT INTO refs VALUES('ref','old','doc','https://example.org','')`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,14 +7,7 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 CREATE INDEX IF NOT EXISTS by_live ON projects(live);
 
-CREATE TABLE IF NOT EXISTS refs (
- id TEXT PRIMARY KEY,
- project TEXT NOT NULL REFERENCES projects(id),
- type TEXT NOT NULL,
- uri TEXT NOT NULL,
- label TEXT NOT NULL,
- UNIQUE(project,type,uri)
-);
+DROP TABLE IF EXISTS refs;
 
 CREATE TABLE IF NOT EXISTS checkpoints (
  id TEXT PRIMARY KEY,

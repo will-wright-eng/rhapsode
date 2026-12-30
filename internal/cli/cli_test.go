@@ -165,11 +165,6 @@ func TestProjectLifecycle(t *testing.T) {
 	if len(found.Items) != 1 {
 		t.Fatal(found)
 	}
-	var ref api.Reference
-	f.run(0, &ref, "ref", "add", "--type", "doc", "--uri", "https://example.org")
-	if f.run(0, nil, "ref", "rm", "--id", ref.ID) != "" {
-		t.Fatal("expected empty response")
-	}
 	f.run(0, nil, "add", "Target", "--no-link")
 	f.run(0, nil, "merge", p.Slug, "--into", "target", "--yes")
 	f.run(4, nil, "edit", "--name", "Old")

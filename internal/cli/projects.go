@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
-	"net/url"
 
 	"github.com/spf13/cobra"
 
@@ -28,30 +27,6 @@ func (a *app) projects(root *cobra.Command) {
 	merge.Flags().String("into", "", "Target project")
 	merge.MarkFlagRequired("into")
 	a.owner(merge)
-	ref := group(root, "ref", "Manage project references")
-	create := a.command(ref, "add [project]", "Add a reference", one, func(cmd *cobra.Command, args []string) (any, error) {
-		key, err := a.project(args)
-		if err != nil {
-			return nil, err
-		}
-		body := api.ReferenceInput{Type: flagString(cmd, "type"), URI: flagString(cmd, "uri"), Label: flagString(cmd, "label")}
-		return a.request("POST", projectPath(key)+"/references", body)
-	})
-	create.Flags().String("type", "", "repo, doc, deployment, session or other")
-	create.Flags().String("uri", "", "Reference URI")
-	create.Flags().String("label", "", "Reference label")
-	create.MarkFlagRequired("type")
-	create.MarkFlagRequired("uri")
-	remove := a.command(ref, "rm [project]", "Remove a reference", one, func(cmd *cobra.Command, args []string) (any, error) {
-		key, err := a.project(args)
-		if err != nil {
-			return nil, err
-		}
-		_, err = a.request("DELETE", projectPath(key)+"/references/"+url.PathEscape(flagString(cmd, "id")), nil)
-		return nil, err
-	})
-	remove.Flags().String("id", "", "Reference id")
-	remove.MarkFlagRequired("id")
 	a.command(root, "link <project>", "Link this folder to a project", required, func(_ *cobra.Command, args []string) (any, error) {
 		var d api.Details
 		if err := a.get(projectPath(args[0]), &d); err != nil {

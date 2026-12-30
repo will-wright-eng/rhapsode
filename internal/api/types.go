@@ -32,6 +32,7 @@ type Project struct {
 	Slug             string     `json:"slug"`
 	Status           *string    `json:"status"`
 	StatusAt         *time.Time `json:"status_at"`
+	ReportedStatus   *string    `json:"reported_status"`
 	LastCheckpointAt *time.Time `json:"last_checkpoint_at"`
 	CreatedAt        time.Time  `json:"created_at"`
 }
@@ -74,20 +75,8 @@ type RecordResponse struct {
 	ProjectCreated bool       `json:"project_created"`
 }
 
-type ReferenceInput struct {
-	Type  string `json:"type"`
-	URI   string `json:"uri"`
-	Label string `json:"label"`
-}
-
-type Reference struct {
-	ID string `json:"id"`
-	ReferenceInput
-}
-
 type Details struct {
 	Project     Project      `json:"project"`
-	References  []Reference  `json:"references"`
 	Checkpoints []Checkpoint `json:"checkpoints"`
 	MergedFrom  []string     `json:"merged_from"`
 }

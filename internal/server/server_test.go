@@ -97,14 +97,14 @@ func TestReplayAndCorrections(t *testing.T) {
 	late := checkpoint("https://github.com/acme/widget")
 	late.OccurredAt = req.OccurredAt.Add(-24 * time.Hour)
 	late.Status = "paused"
-	if got := c.record(late, 201); got.Project.ID != first.Project.ID || *got.Project.Status != "active" {
+	if got := c.record(late, 201); got.Project.ID != first.Project.ID || *got.Project.ReportedStatus != "active" {
 		t.Fatal(got)
 	}
 	inferred := checkpoint("github.com/acme/widget")
 	inferred.OccurredAt = req.OccurredAt.Add(time.Hour)
 	inferred.Source = "inferred"
 	inferred.Status = "shipped"
-	if got := c.record(inferred, 201); *got.Project.Status != "active" {
+	if got := c.record(inferred, 201); *got.Project.ReportedStatus != "active" {
 		t.Fatal(got)
 	}
 	var stale struct{ Items []api.Stale }
@@ -116,7 +116,7 @@ func TestReplayAndCorrections(t *testing.T) {
 	fix.Status = "blocked"
 	fix.OccurredAt = inferred.OccurredAt.Add(time.Hour)
 	fix.Corrects = new(req.ID)
-	if got := c.record(fix, 201); *got.Project.Status != "blocked" {
+	if got := c.record(fix, 201); *got.Project.ReportedStatus != "blocked" {
 		t.Fatal(got)
 	}
 	replay := c.record(req, 200)
@@ -144,9 +144,6 @@ func TestMergeChain(t *testing.T) {
 	var target api.Project
 	c.call("POST", "projects", `{"name":"Other","tags":["lang:go"]}`, 201, &target)
 	c.call("PATCH", "projects/widget", `{"add_tags":["lang:sql"]}`, 200, nil)
-	for _, project := range []string{"widget", "other"} {
-		c.call("POST", "projects/"+project+"/references", map[string]string{"type": "doc", "uri": "https://example.org", "label": project}, 201, nil)
-	}
 	c.call("POST", "projects/widget/merge", `{"into":"widget-2"}`, 200, nil)
 	c.call("POST", "projects/widget-2/merge", `{"into":"other"}`, 200, nil)
 	var problem api.Problem
@@ -166,7 +163,7 @@ func TestMergeChain(t *testing.T) {
 	for _, project := range []string{"widget", "widget-2", b.Project.ID, "other"} {
 		var d api.Details
 		c.call("GET", "projects/"+project, nil, 200, &d)
-		if d.Project.ID != target.ID || len(d.Checkpoints) != 3 || len(d.MergedFrom) != 2 || len(d.Project.Tags) != 2 || len(d.Project.Identities) != 2 || len(d.References) != 1 || d.References[0].Label != "other" {
+		if d.Project.ID != target.ID || len(d.Checkpoints) != 3 || len(d.MergedFrom) != 2 || len(d.Project.Tags) != 2 || len(d.Project.Identities) != 2 {
 			t.Fatal(d)
 		}
 	}
@@ -244,14 +241,6 @@ func TestProjectOperations(t *testing.T) {
 		t.Fatal(projects)
 	}
 	c.call("POST", "projects", `{"name":"foo","identities":[{"type":"remote","value":"example.org/Org/Test"}]}`, 409, nil)
-	const path = "projects/hi-there/references"
-	c.call("POST", path, `{"type":"doc","uri":"https://user:pass@example.org"}`, 422, nil)
-	var ref api.Reference
-	for _, status := range []int{201, 200} {
-		c.call("POST", path, `{"type":"doc","uri":"https://example.org"}`, status, &ref)
-	}
-	c.call("DELETE", path+"/"+ref.ID, nil, 204, nil)
-	c.call("DELETE", path+"/"+ref.ID, nil, 404, nil)
 	c.call("GET", "projects?limit=201", nil, 422, nil)
 	c.call("GET", "projects?unknown=value", nil, 400, nil)
 	c.call("POST", "projects", "{", 400, nil)

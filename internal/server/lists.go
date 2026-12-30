@@ -225,7 +225,7 @@ func (r *request) stale() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if p.Status == nil {
+		if p.ReportedStatus == nil {
 			continue
 		}
 		if isQuiet(p, r.now, days) {
@@ -235,8 +235,8 @@ func (r *request) stale() (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if latest[0].Source == "inferred" && latest[0].Status != *p.Status {
-			items = append(items, api.Stale{Project: p, Reason: "mismatch", Detail: fmt.Sprintf("Inferred %s after reported %s", latest[0].Status, *p.Status)})
+		if latest[0].Source == "inferred" && latest[0].Status != *p.ReportedStatus {
+			items = append(items, api.Stale{Project: p, Reason: "mismatch", Detail: fmt.Sprintf("Inferred %s after reported %s", latest[0].Status, *p.ReportedStatus)})
 		}
 	}
 	return map[string]any{"items": items}, nil
