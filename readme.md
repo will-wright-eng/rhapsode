@@ -29,7 +29,7 @@ make uninstall
 
 ## See the score
 
-Open <http://127.0.0.1:7337/> for a timeline of the last month. Use the menu to show the last day, week, month, 12 weeks or year, and your browser remembers the choice. Projects are grouped by whether they recently changed status, went quiet, are active or are at rest. The page updates itself while it is open. Filter by text, click a status in the legend to hide it, or click a marker to open its history.
+Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last week, month, 12 weeks or year, and your browser remembers the choice. Projects are grouped by whether they recently changed status, went quiet, are active or are at rest. The page updates itself while it is open. Filter by text, click a status in the legend to hide it, or click a marker to open its history.
 
 ## Record progress
 
@@ -100,5 +100,6 @@ The test starts a temporary loopback server with its own database, CLI configura
 
 ## References
 
-- [Component design and build order](docs/DESIGN.md)
-- [API and CLI contract](docs/CONTRACT.md)
+- [Original component design](docs/DESIGN.md), a historical record
+- [ADR 0001: Append-only checkpoints](docs/adr/0001-append-only-checkpoints.md)
+- [ADR 0002: Project identity comes from the Git remote](docs/adr/0002-project-identity-from-git-remotes.md)

@@ -1,10 +1,12 @@
 # Rhapsode: component design
 
+> **Historical record.** This is the original design for the proof of concept, kept as it stood on 2026-12-29 and no longer updated. The code and tests define current behaviour, and later decisions are in [`docs/adr/`](adr).
+
 Status: Single-machine proof of concept, manual sweep and score view complete. Agent integration is installed, and both agents pass the live handoff with Codex in its default sandbox plus the shipped rule. The session-start hook is confirmed in a live Claude Code session and has yet to be confirmed in Codex. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 
-Every proof-of-concept operation, field and command is defined in [CONTRACT.md](CONTRACT.md), which wins if the two disagree.
+Every proof-of-concept operation, field and command was defined in an API and CLI contract, since retired. To read it, run `git show 1505a2e:docs/CONTRACT.md`.
 
 ## Components
 
@@ -134,7 +136,7 @@ This needs an agent with shell access. The build-order check for step 4 uses thi
 | Step | Done when |
 |---|---|
 | 5. Sweep | A second run with no new work adds nothing |
-| 6. Score view | Active, quiet and moved projects are visible at a glance, as defined in the [contract](CONTRACT.md#score-view) |
+| 6. Score view | Active, quiet and moved projects are visible at a glance |
 | 7. Agent integration | A new session shows the project's status without a command, and Codex records a checkpoint from its default sandbox |
 | 8. Integration toolkit | Deferred. See the appendix |
 
@@ -208,7 +210,6 @@ Each agent is one adapter implementing `detect`, `plan`, `apply`, `verify` and `
 
 ## References
 
-- [Rhapsode API and CLI contract](CONTRACT.md)
 - [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp.md)
 - [Claude Code: choosing between CLAUDE.md, skills, hooks and MCP](https://code.claude.com/docs/en/features-overview)
 - [Claude Code best practices](https://code.claude.com/docs/en/best-practices)
