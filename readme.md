@@ -4,10 +4,10 @@ Rhapsode keeps a local ledger of projects and their progress. The `rhap` CLI tal
 
 ## Run the server
 
-Use Go 1.26 or later. From the repository root, run
+Use Go 1.26 or later. Run `make` to list every command. From the repository root, run
 
 ```sh
-go build ./cmd/rhap
+make build
 go run ./cmd/rhapsode-server
 ```
 
@@ -18,14 +18,13 @@ The server has no authentication. Any local program can write to the ledger. Req
 ### Keep it running on macOS
 
 ```sh
-./scripts/install-macos.sh
+make install
 ```
 
-This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. The ledger is `.rhapsode/rhapsode.db` and the log is `.rhapsode/rhapsode.log`, both inside this checkout and ignored by Git. `git clean -fdx` or deleting the checkout deletes the ledger. If you move the checkout, run the script again from its new location. Run the script again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
+This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. The ledger is `.rhapsode/rhapsode.db` and the log is `.rhapsode/rhapsode.log`, both inside this checkout and ignored by Git. `git clean -fdx` or deleting the checkout deletes the ledger. If you move the checkout, run `make install` again from its new location. Run it again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
 
 ```sh
-launchctl bootout gui/$(id -u)/dev.rhapsode.server
-rm ~/Library/LaunchAgents/dev.rhapsode.server.plist
+make uninstall
 ```
 
 ## See the score
@@ -67,8 +66,7 @@ Give the sweep instructions to the agent reviewing the findings. A new commit al
 ## Verify
 
 ```sh
-go test -race ./...
-go vet ./...
+make check
 ```
 
 ### Live agent handoff
@@ -76,7 +74,7 @@ go vet ./...
 The live test requires signed-in `claude` and `codex` CLIs on PATH. It uses both accounts' model usage and sends synthetic project updates to the agents. It runs only when explicitly enabled.
 
 ```sh
-RHAP_LIVE_AGENTS=1 go test -v ./internal/cli -run '^TestLiveAgentHandoff$' -count=1
+make test-live
 ```
 
 The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
