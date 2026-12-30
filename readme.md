@@ -29,7 +29,7 @@ make uninstall
 
 ## See the score
 
-Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last 12 hours, week, month, 12 weeks or year, and your browser remembers the choice. Each dot is a checkpoint, coloured by the status it recorded. The project's current status is beside its name, and the most recently updated projects come first. The page updates itself while it is open. Filter by text, click a status in the legend to hide projects with it, or click a project or dot to open its history.
+Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last 12 hours, week, month, 12 weeks or year, and your browser remembers the choice. Each dot is a checkpoint, coloured by the status it recorded. The project's current status is beside its name, and the most recently updated projects come first. The page updates itself while it is open. Filter by text, click a status in the legend to hide projects with it, or click a project or dot to open its history. An open project also links to its repository on GitHub, GitLab or Bitbucket.
 
 A project without new checkpoints is demoted in steps:
 

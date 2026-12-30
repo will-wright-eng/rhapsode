@@ -53,6 +53,8 @@ svg text { font-size: 12px; fill: var(--muted); }
 .active { fill: var(--active); } .shipped { fill: var(--shipped); } .paused { fill: var(--paused); } .blocked { fill: var(--blocked); } .abandoned { fill: var(--abandoned); }
 g[data-checkpoint] circle:not(.hit) { stroke: var(--surface); stroke-width: 2; }
 .hit { fill: transparent; }
+.repos { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 8px; overflow-wrap: anywhere; }
+.repos a { color: var(--active); }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; margin: 8px 0; }
 th, td { padding: 4px 16px 4px 0; text-align: left; vertical-align: top; white-space: nowrap; }
@@ -94,7 +96,8 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 {{range .Marks}}<g data-checkpoint="{{.ID}}"><title>{{.Date}} · {{.Source}} {{.Status}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" cx="{{.X}}" cy="12" r="12"/><circle class="{{.Status}}" cx="{{.X}}" cy="12" r="7"/></g>
 {{end}}</svg>
 </summary>
-{{if .Marks}}<div class="scroll"><table><tr><th>Date</th><th>Status</th><th>Source</th><th>Agent</th><th>Machine</th><th>Summary</th></tr>
+{{with .Repos}}<p class="repos">{{range .}}{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Name}}</a>{{else}}<span class="muted">{{.Name}}</span>{{end}}{{end}}</p>
+{{end}}{{if .Marks}}<div class="scroll"><table><tr><th>Date</th><th>Status</th><th>Source</th><th>Agent</th><th>Machine</th><th>Summary</th></tr>
 {{range .Marks}}<tr data-checkpoint="{{.ID}}"><td>{{.Date}}</td><td>{{.Status}}</td><td>{{.Source}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td>{{.Summary}}</td></tr>
 {{end}}</table></div>{{else}}{{with .Summary}}<p>{{.}}</p>{{end}}<p class="muted">Nothing recorded in this period. Run <code>rhap log {{.Project.Slug}}</code> for older history.</p>{{end}}
 </details>
