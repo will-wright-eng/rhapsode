@@ -4,13 +4,13 @@ cd "$(dirname "$0")/.."
 
 label=dev.rhapsode.server
 plist="$HOME/Library/LaunchAgents/$label.plist"
-data="$HOME/Library/Application Support/rhapsode"
-log="$HOME/Library/Logs/rhapsode.log"
+data="$PWD/.rhapsode"
+log="$data/rhapsode.log"
 bin=$(go env GOBIN)
 bin=${bin:-$(go env GOPATH)/bin}
 
 go install ./cmd/rhap ./cmd/rhapsode-server
-mkdir -p "$data" "$(dirname "$plist")" "$(dirname "$log")"
+mkdir -p "$data" "$(dirname "$plist")"
 chmod 700 "$data"
 
 plutil -create xml1 "$plist"

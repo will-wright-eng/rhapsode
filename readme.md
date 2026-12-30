@@ -21,7 +21,7 @@ The server has no authentication. Any local program can write to the ledger. Req
 ./scripts/install-macos.sh
 ```
 
-This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. The ledger is `~/Library/Application Support/rhapsode/rhapsode.db` and the log is `~/Library/Logs/rhapsode.log`. Run the script again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
+This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. The ledger is `.rhapsode/rhapsode.db` and the log is `.rhapsode/rhapsode.log`, both inside this checkout and ignored by Git. `git clean -fdx` or deleting the checkout deletes the ledger. If you move the checkout, run the script again from its new location. Run the script again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
 
 ```sh
 launchctl bootout gui/$(id -u)/dev.rhapsode.server
