@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,12 +15,19 @@ import (
 const contextCheckpoints = 3
 
 // A session hook runs this in every folder, so failures stay silent and rhap doctor explains them.
-func (a *app) context(_ *cobra.Command, _ []string) (any, error) {
+func (a *app) context(cmd *cobra.Command, _ []string) (any, error) {
+	if flagBool(cmd, "hook") {
+		return a.hook(cmd)
+	}
+	return a.contextResult(), nil
+}
+
+func (a *app) contextResult() any {
 	text := a.contextText()
 	if text == "" && !a.json {
-		return nil, nil
+		return nil
 	}
-	return map[string]string{"context": text}, nil
+	return map[string]string{"context": text}
 }
 
 func (a *app) contextText() string {
@@ -41,26 +49,29 @@ func (a *app) contextText() string {
 	}
 	text := describe(d)
 	if !a.deliveryStopped {
-		text += unrecorded(d.Checkpoints)
+		if count := unrecordedCount(d.Checkpoints); count > 0 {
+			text += "\nThis checkout has " + commits(count) + "."
+		}
 	}
 	return text
 }
 
-func unrecorded(newestFirst []api.Checkpoint) string {
+func unrecordedCount(newestFirst []api.Checkpoint) int {
 	for _, cp := range newestFirst {
 		if cp.CorrectedBy != nil || cp.Commit == nil {
 			continue
 		}
-		switch count := gitAt("", "rev-list", "--count", "HEAD", "^"+*cp.Commit); count {
-		case "", "0":
-			return ""
-		case "1":
-			return "\nThis checkout has 1 commit that the latest checkpoint does not cover."
-		default:
-			return fmt.Sprintf("\nThis checkout has %s commits that the latest checkpoint does not cover.", count)
-		}
+		count, _ := strconv.Atoi(gitAt("", "rev-list", "--count", "HEAD", "^"+*cp.Commit))
+		return count
 	}
-	return ""
+	return 0
+}
+
+func commits(count int) string {
+	if count == 1 {
+		return "1 commit that the latest checkpoint does not cover"
+	}
+	return fmt.Sprintf("%d commits that the latest checkpoint does not cover", count)
 }
 
 func describe(d api.Details) string {

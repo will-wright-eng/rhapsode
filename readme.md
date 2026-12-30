@@ -65,15 +65,17 @@ make integrations-plan
 make integrations
 ```
 
-The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the new hook.
+The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the new hooks.
 
 | Piece | Claude Code | Codex |
 |---|---|---|
 | Standing instruction | Marked block in `~/.claude/CLAUDE.md` | Marked block in `~/.codex/AGENTS.md` |
-| [Session-start hook](agents/session-start.json) | `~/.claude/settings.json` | `~/.codex/hooks.json` |
+| [Session-start and stop hooks](agents/hooks.json) | `~/.claude/settings.json` | `~/.codex/hooks.json` |
 | [Sandbox rule](agents/codex/rhapsode.rules) | Not needed | `~/.codex/rules/rhapsode.rules` |
 | [Permissions](agents/claude/permissions.json) | `~/.claude/settings.json` | Not needed |
 | [Sweep skill](agents/skills/rhapsode-sweep/SKILL.md) | Link in `~/.claude/skills/` | `~/.agents/skills/rhapsode-sweep` |
+
+The session-start hook shows the project's status. The stop hook asks the agent to record a checkpoint, or say why none is needed, when commits were added during the session and no checkpoint covers them. It asks at most once per session, and stays quiet if the session has already recorded one or the project is untracked.
 
 Run it again after updating Rhapsode. It changes only its own entries, writes nothing when everything is current and leaves a `.rhapsode-backup-<time>` copy beside any file it replaces. It stops before writing if a settings file or its markers are damaged. An agent that isn't installed is skipped.
 

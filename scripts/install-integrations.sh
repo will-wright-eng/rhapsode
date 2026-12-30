@@ -22,7 +22,7 @@ fail() { echo "$*" >&2; exit 1; }
 command -v jq >/dev/null || fail "jq is required"
 [ -x "$rhap" ] || fail "rhap is not on PATH. Run make install first"
 instructions=$("$rhap" instructions)
-"$rhap" context --help >/dev/null 2>&1 || fail "rhap is out of date. Run make install first"
+"$rhap" context --hook </dev/null >/dev/null 2>&1 || fail "rhap is out of date. Run make install first"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -75,13 +75,14 @@ plan_settings() {
     source=$work/empty.json
     echo '{}' > "$source"
   fi
-  jq --arg command "$(printf '%q' "$rhap") context" --slurpfile snippet agents/session-start.json '
-    def ours: (.command? // "") | test("(^|/)rhap context$");
-    ($snippet[0].hooks.SessionStart[0].hooks[0] + {command: $command}) as $hook |
-    if any(.hooks.SessionStart[]?.hooks[]?; ours)
-    then (.hooks.SessionStart[].hooks[]? | select(ours)) += $hook
-    else .hooks.SessionStart += [{hooks: [$hook]}]
-    end' "$source" > "$out" || fail "Could not read $file as hook settings. Nothing was changed"
+  jq --arg command "$(printf '%q' "$rhap") context --hook" --slurpfile snippet agents/hooks.json '
+    def ours: (.command? // "") | test("(^|/)rhap context( --hook)?$");
+    reduce ($snippet[0].hooks | to_entries[]) as $event (.;
+      ($event.value[0].hooks[0] + {command: $command}) as $hook |
+      if any(.hooks[$event.key][]?.hooks[]?; ours)
+      then (.hooks[$event.key][].hooks[]? | select(ours)) += $hook
+      else .hooks[$event.key] += [{hooks: [$hook]}]
+      end)' "$source" > "$out" || fail "Could not read $file as hook settings. Nothing was changed"
   if [ -n "$permissions" ]; then
     jq --slurpfile ours "$permissions" '
       .permissions.allow = ((.permissions.allow // []) | . + ($ours[0].permissions.allow - .))
@@ -128,7 +129,7 @@ if [ -d "$codex" ]; then
   cmp -s "$codex/hooks.json" "$work/codex.json" || hooks_changed=1
   [ -z "$dry_run" ] || hooks_changed=
   apply "$codex/hooks.json" "$work/codex.json"
-  [ -z "$hooks_changed" ] || echo "Open /hooks in Codex and trust the rhap hook. Codex skips it until then."
+  [ -z "$hooks_changed" ] || echo "Open /hooks in Codex and trust the rhap hooks. Codex skips them until then."
 fi
 
 if [ "$changes" = 0 ]; then

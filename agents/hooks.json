@@ -5,9 +5,20 @@
         "hooks": [
           {
             "type": "command",
-            "command": "rhap context",
+            "command": "rhap context --hook",
             "timeout": 5,
             "statusMessage": "Loading Rhapsode project status"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "rhap context --hook",
+            "timeout": 5
           }
         ]
       }

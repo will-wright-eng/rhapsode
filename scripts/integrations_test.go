@@ -136,10 +136,10 @@ func TestInstallPreservesAndRepeats(t *testing.T) {
 	for _, name := range []string{".claude/settings.json", ".codex/hooks.json"} {
 		raw := h.read(name)
 		start := commands(t, raw, "SessionStart")
-		if len(start) != 2 || start[0] != "other start" || start[1] != h.rhap+" context" {
+		if len(start) != 2 || start[0] != "other start" || start[1] != h.rhap+" context --hook" {
 			t.Fatal(name, start)
 		}
-		if stop := commands(t, raw, "Stop"); len(stop) != 1 || !strings.Contains(raw, `"model": "opus"`) {
+		if stop := commands(t, raw, "Stop"); len(stop) != 2 || stop[0] != "other stop" || stop[1] != h.rhap+" context --hook" || !strings.Contains(raw, `"model": "opus"`) {
 			t.Fatal(name, raw)
 		}
 	}
@@ -183,6 +183,7 @@ func TestInstallUpdatesInPlace(t *testing.T) {
 	h.run(true)
 	h.write(".claude/CLAUDE.md", h.read(".claude/CLAUDE.md")+"\nAdded later\n")
 	h.write(".codex/hooks.json", strings.Replace(h.read(".codex/hooks.json"), "Loading Rhapsode project status", "Old name", 1))
+	h.write(".claude/settings.json", `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/old/rhap context"}]}]}}`)
 	h.setInstructions("Projects are tracked in Rhapsode v2.")
 	moved := filepath.Join(t.TempDir(), "rhap")
 	if err := os.Rename(h.rhap, moved); err != nil {
@@ -194,12 +195,15 @@ func TestInstallUpdatesInPlace(t *testing.T) {
 	if strings.Contains(text, "v1.") || strings.Count(text, "v2.") != 1 || !strings.HasPrefix(text, notes) || !strings.HasSuffix(text, "\nAdded later\n") {
 		t.Fatal(text)
 	}
+	if start := commands(t, h.read(".claude/settings.json"), "SessionStart"); len(start) != 1 || start[0] != moved+" context --hook" {
+		t.Fatal(start)
+	}
 	hooks := h.read(".codex/hooks.json")
 	if strings.Contains(hooks, "Old name") || strings.Count(hooks, "Loading Rhapsode project status") != 1 {
 		t.Fatal(hooks)
 	}
 	start := commands(t, hooks, "SessionStart")
-	if len(start) != 2 || start[1] != moved+" context" {
+	if len(start) != 2 || start[1] != moved+" context --hook" {
 		t.Fatal(start)
 	}
 }

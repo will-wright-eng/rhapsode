@@ -100,6 +100,10 @@ func Run(args []string, out, errOut io.Writer) int {
 	if cmd != nil && cmd.CommandPath() == "rhap queue flush" && p.Status >= 400 && p.Status < 500 {
 		return 6
 	}
+	// Exit code 2 from a Stop hook keeps the agent running, so a hook never reports failure.
+	if cmd != nil && cmd.CommandPath() == "rhap context" && flagBool(cmd, "hook") {
+		return 0
+	}
 	return exitCode(p)
 }
 
