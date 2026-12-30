@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rhapsode score</title>
-<style>
+<style id="style">
 :root {
   color-scheme: light dark;
   --surface: light-dark(#ffffff, #191919);
@@ -18,6 +18,7 @@
   --abandoned: light-dark(#c2c2c2, #6b6b6b);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0 auto; padding: 32px 24px; max-width: 1120px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 h1 { font-size: 22px; margin: 0; }
 h2 { font-size: 16px; margin: 0; }
@@ -25,6 +26,19 @@ h3 { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
 p { margin: 0; }
 .muted { color: var(--muted); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 8px; padding: 0; list-style: none; color: var(--muted); }
+.legend button { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.legend button:enabled { cursor: pointer; }
+.legend button:enabled:hover { color: var(--ink); }
+.legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+#filter { width: 280px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--grid); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+#live.lost { color: var(--blocked); }
+#none { margin-top: 20px; }
+#tip { position: fixed; z-index: 1; max-width: min(360px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--surface); font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
+@keyframes flash { from { background: color-mix(in srgb, var(--active) 25%, transparent); } }
+.flash { animation: flash 3s ease-out; }
+g[data-checkpoint] { cursor: pointer; }
+g[data-checkpoint]:hover circle:not(.hit) { stroke: var(--active); }
 .legend svg { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 section { margin-top: 20px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; }
 .heading, .row { display: grid; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: center; }
@@ -53,21 +67,27 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 </style>
 </head>
 <body>
+<div class="top">
+<div>
 <h1>Score</h1>
-<p class="muted">{{.Machine}} · last {{.Weeks}} weeks to {{.Now}}</p>
+<p class="muted"><span id="when">{{.Machine}} · last {{.Weeks}} weeks to {{.Now}}</span><span id="live" role="status"></span></p>
+</div>
+<input id="filter" type="search" placeholder="Filter projects" aria-label="Filter by name, kind or summary" autocomplete="off" hidden>
+</div>
 <ul class="legend">
-{{range .Statuses}}<li><svg viewBox="0 0 12 12" aria-hidden="true"><rect class="{{.}}" x="1" y="1" width="10" height="10" rx="3"/></svg>{{.}}</li>
+{{range .Statuses}}<li><button type="button" data-status="{{.}}" aria-pressed="true" disabled><svg viewBox="0 0 12 12" aria-hidden="true"><rect class="{{.}}" x="1" y="1" width="10" height="10" rx="3"/></svg>{{.}}</button></li>
 {{end}}<li><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="reported" cx="6" cy="6" r="5"/></svg>reported checkpoint</li>
 <li><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="inferred" cx="6" cy="6" r="4"/></svg>inferred checkpoint</li>
 </ul>
+<main>
 {{if .Empty}}<section><p>No projects yet. Record one with <code>rhap checkpoint</code> or <code>rhap add</code>.</p></section>{{end}}
 {{$ticks := .Ticks}}
 {{range .Groups}}{{if .Rows}}<section>
 <div class="heading">
-<div><h2>{{.Title}} · {{len .Rows}}</h2><p class="muted">{{.Rule}}</p></div>
+<div><h2>{{.Title}} · <span class="count">{{len .Rows}}</span></h2><p class="muted">{{.Rule}}</p></div>
 <svg class="time" viewBox="-8 0 736 24" aria-hidden="true">{{range $ticks}}<text x="{{.X}}" y="18" text-anchor="middle">{{.Label}}</text>{{end}}<text x="720" y="18" text-anchor="end">now</text></svg>
 </div>
-{{range .Rows}}<div class="row">
+{{range .Rows}}<div class="row" id="{{.Project.ID}}" data-status="{{.Status}}" data-find="{{.Project.Name}} {{with .Project.Kind}}{{.}}{{end}} {{.Summary}}">
 <div>
 <h3>{{.Project.Name}}{{if not .Project.Confirmed}} <span class="badge">unconfirmed</span>{{end}}</h3>
 <p>{{.Status}}{{with .Project.Kind}} <span class="muted">· {{.}}</span>{{end}}</p>
@@ -76,15 +96,153 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 <svg class="time" viewBox="-8 0 736 44" role="img" aria-label="Status history for {{.Project.Name}}, currently {{.Status}}">
 {{range $ticks}}<line class="grid" x1="{{.X}}" x2="{{.X}}" y1="0" y2="44"/>{{end}}
 {{range .Segments}}<g><title>{{.Title}}</title><rect class="{{.Status}}" x="{{.X}}" y="4" width="{{.Width}}" height="20" rx="4"/>{{if .Labelled}}<text class="on {{.Status}}" x="{{.X}}" dx="8" y="18">{{.Status}}</text>{{end}}</g>
-{{end}}{{range .Marks}}<g><title>{{.Date}} · {{.Source}} {{.Status}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" cx="{{.X}}" cy="34" r="10"/><circle class="{{.Source}}" cx="{{.X}}" cy="34" r="{{if eq .Source "inferred"}}4{{else}}5{{end}}"/></g>
+{{end}}{{range .Marks}}<g data-checkpoint="{{.ID}}"><title>{{.Date}} · {{.Source}} {{.Status}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" cx="{{.X}}" cy="34" r="10"/><circle class="{{.Source}}" cx="{{.X}}" cy="34" r="{{if eq .Source "inferred"}}4{{else}}5{{end}}"/></g>
 {{end}}</svg>
 <details><summary>{{with .Summary}}{{.}}{{else}}No reported checkpoint{{end}}</summary>
 {{if .Marks}}<div class="scroll"><table><tr><th>Date</th><th>Status</th><th>Source</th><th>Agent</th><th>Machine</th><th>Summary</th></tr>
-{{range .Marks}}<tr><td>{{.Date}}</td><td>{{.Status}}</td><td>{{.Source}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td>{{.Summary}}</td></tr>
+{{range .Marks}}<tr data-checkpoint="{{.ID}}"><td>{{.Date}}</td><td>{{.Status}}</td><td>{{.Source}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td>{{.Summary}}</td></tr>
 {{end}}</table></div>{{else}}<p class="muted">Nothing recorded in this period. Run <code>rhap log {{.Project.Slug}}</code> for older history.</p>{{end}}
 </details>
 </div>
 {{end}}</section>
 {{end}}{{end}}
+</main>
+<p id="none" class="muted" hidden>No projects match.</p>
+<div id="tip" hidden></div>
+<script id="script">
+"use strict";
+const byID = id => document.getElementById(id);
+const main = document.querySelector("main");
+const filter = byID("filter"), live = byID("live"), tip = byID("tip");
+const toggles = [...document.querySelectorAll(".legend button")];
+let lastHTML = "", polling = false, timer;
+
+function applyFilter() {
+  const words = filter.value.toLowerCase().split(" ").filter(Boolean);
+  const off = toggles.filter(b => b.ariaPressed === "false").map(b => b.dataset.status);
+  const rows = [...main.querySelectorAll(".row")];
+  for (const row of rows) {
+    const text = row.dataset.find.toLowerCase();
+    row.hidden = off.includes(row.dataset.status) || !words.every(w => text.includes(w));
+  }
+  for (const section of main.querySelectorAll("section")) {
+    const all = section.querySelectorAll(".row").length;
+    if (!all) continue;
+    const shown = section.querySelectorAll(".row:not([hidden])").length;
+    section.hidden = !shown;
+    section.querySelector(".count").textContent = shown === all ? all : shown + " of " + all;
+  }
+  byID("none").hidden = !rows.length || rows.some(row => !row.hidden);
+}
+
+const checkpoints = row => [...row.querySelectorAll("tr[data-checkpoint]")].map(tr => tr.dataset.checkpoint);
+
+function changed(before, after) {
+  if (!before) return true;
+  const known = checkpoints(before);
+  return before.dataset.status !== after.dataset.status || before.dataset.find !== after.dataset.find ||
+    checkpoints(after).some(id => !known.includes(id));
+}
+
+function swap(next) {
+  const focused = main.contains(document.activeElement) && document.activeElement.closest(".row")?.id;
+  for (const row of next.querySelectorAll(".row")) {
+    const before = byID(row.id);
+    if (changed(before, row)) row.classList.add("flash");
+    if (before) row.querySelector("details").open = before.querySelector("details").open;
+  }
+  const scrolled = [...main.querySelectorAll(".scroll")].map(el => [el.closest(".row").id, el.scrollLeft]);
+  main.replaceChildren(...next.querySelector("main").childNodes);
+  byID("when").textContent = next.getElementById("when").textContent;
+  tip.hidden = true;
+  applyFilter();
+  for (const [id, left] of scrolled) {
+    const el = byID(id)?.querySelector(".scroll");
+    if (el) el.scrollLeft = left;
+  }
+  if (focused) byID(focused)?.querySelector("summary").focus({ preventScroll: true });
+}
+
+function selecting() {
+  const selection = getSelection();
+  return !selection.isCollapsed && selection.containsNode(main, true);
+}
+
+const source = doc => doc.getElementById("style").textContent + doc.getElementById("script").textContent;
+
+async function poll() {
+  if (polling || document.hidden) return;
+  polling = true;
+  clearTimeout(timer);
+  try {
+    const response = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error(response.statusText);
+    const html = await response.text();
+    if (html !== lastHTML && !selecting()) {
+      const next = new DOMParser().parseFromString(html, "text/html");
+      if (source(next) !== source(document)) return location.reload();
+      swap(next);
+      lastHTML = html;
+    }
+    setLive(" · live", false);
+  } catch {
+    setLive(" · disconnected, retrying", true);
+  } finally {
+    polling = false;
+    timer = setTimeout(poll, 5000);
+  }
+}
+
+function setLive(text, lost) {
+  if (live.textContent !== text) live.textContent = text;
+  live.classList.toggle("lost", lost);
+}
+
+function showTip(event) {
+  const mark = event.target.closest("g");
+  tip.hidden = !mark;
+  if (!mark) return;
+  const title = mark.querySelector("title");
+  if (title) {
+    mark.dataset.tip = title.textContent;
+    title.remove();
+  }
+  tip.textContent = mark.dataset.tip;
+  const box = tip.getBoundingClientRect();
+  const below = event.clientY + 16;
+  tip.style.left = Math.max(8, Math.min(event.clientX + 12, innerWidth - box.width - 8)) + "px";
+  tip.style.top = (below + box.height > innerHeight ? event.clientY - box.height - 12 : below) + "px";
+}
+
+function openCheckpoint(event) {
+  const mark = event.target.closest("g[data-checkpoint]");
+  if (!mark) return;
+  const row = mark.closest(".row");
+  row.querySelector("details").open = true;
+  const entry = [...row.querySelectorAll("tr[data-checkpoint]")].find(tr => tr.dataset.checkpoint === mark.dataset.checkpoint);
+  entry.classList.remove("flash");
+  entry.getBoundingClientRect();
+  entry.classList.add("flash");
+  entry.scrollIntoView({ block: "nearest" });
+}
+
+for (const button of toggles) {
+  button.disabled = false;
+  button.addEventListener("click", () => {
+    button.ariaPressed = button.ariaPressed === "false" ? "true" : "false";
+    applyFilter();
+  });
+}
+filter.hidden = false;
+filter.addEventListener("input", applyFilter);
+main.addEventListener("pointermove", showTip);
+main.addEventListener("pointerleave", () => { tip.hidden = true; });
+main.addEventListener("click", openCheckpoint);
+main.addEventListener("animationend", event => event.target.classList.remove("flash"));
+addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+document.addEventListener("visibilitychange", poll);
+applyFilter();
+poll();
+</script>
 </body>
 </html>

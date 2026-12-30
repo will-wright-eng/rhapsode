@@ -2,10 +2,13 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"html/template"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/will-wright-eng/rhapsode/internal/api"
@@ -15,6 +18,15 @@ import (
 var scoreHTML string
 
 var scoreTemplate = template.Must(template.New("score").Parse(scoreHTML))
+
+var scorePolicy = fmt.Sprintf("default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-%s'; connect-src 'self'; frame-ancestors 'none'", scriptHash(scoreHTML))
+
+func scriptHash(html string) string {
+	_, rest, _ := strings.Cut(html, `<script id="script">`)
+	script, _, _ := strings.Cut(rest, "</script>")
+	sum := sha256.Sum256([]byte(script))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
 
 const (
 	day        = 24 * time.Hour
@@ -101,7 +113,7 @@ func (r *request) score() (any, error) {
 	ticks := []scoreTick{}
 	for days := scoreDays - tickDays; days > 0; days -= tickDays {
 		at := r.now.Add(-time.Duration(days) * day)
-		ticks = append(ticks, scoreTick{X: scoreX(at, r.now), Label: date(at)})
+		ticks = append(ticks, scoreTick{X: scoreWidth * float64(scoreDays-days) / scoreDays, Label: date(at)})
 	}
 	var out bytes.Buffer
 	err = scoreTemplate.Execute(&out, map[string]any{
@@ -112,8 +124,10 @@ func (r *request) score() (any, error) {
 	return document(out.Bytes()), err
 }
 
+// The axis ends at the next whole minute so that the page only changes between polls when the ledger does.
+// Rounding down would give a checkpoint from the current minute no width.
 func scoreX(t, now time.Time) float64 {
-	start := now.Add(-scoreDays * day)
+	start := now.Truncate(time.Minute).Add(time.Minute - scoreDays*day)
 	return scoreWidth * min(1, max(0, float64(t.Sub(start))/float64(scoreDays*day)))
 }
 
@@ -137,13 +151,13 @@ func scoreProject(p api.Project, newestFirst []api.Checkpoint, now time.Time) (s
 		}
 	}
 	for i, cp := range changes {
-		end, until := now, "now"
+		end, until := scoreWidth, "now"
 		if i+1 < len(changes) {
-			end = changes[i+1].OccurredAt
-			until = date(end)
+			end = scoreX(changes[i+1].OccurredAt, now)
+			until = date(changes[i+1].OccurredAt)
 		}
 		x := scoreX(cp.OccurredAt, now)
-		width := scoreX(end, now) - x
+		width := end - x
 		if width <= 0 {
 			continue
 		}

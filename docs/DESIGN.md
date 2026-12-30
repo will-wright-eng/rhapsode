@@ -102,7 +102,7 @@ This needs an agent with shell access. The build-order check for step 4 uses thi
 | HTTP server and client | Standard library `net/http` |
 | Database | SQLite through `modernc.org/sqlite`, server only |
 | Offline queue | One JSON file per pending update, so the CLI needs no database |
-| Score view | `html/template` and SVG, no frontend framework |
+| Score view | `html/template`, SVG and one inline script that polls, no frontend framework |
 
 ### Why Go
 

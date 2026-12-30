@@ -29,7 +29,7 @@ make uninstall
 
 ## See the score
 
-Open <http://127.0.0.1:7337/> for a timeline of the last 12 weeks. Projects are grouped by whether they recently changed status, went quiet, are active or are at rest.
+Open <http://127.0.0.1:7337/> for a timeline of the last 12 weeks. Projects are grouped by whether they recently changed status, went quiet, are active or are at rest. The page updates itself while it is open. Filter by text, click a status in the legend to hide it, or click a marker to open its history.
 
 ## Record progress
 

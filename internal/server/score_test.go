@@ -1,6 +1,8 @@
 package server_test
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -81,7 +83,44 @@ func TestScoreEscapesCheckpoints(t *testing.T) {
 	req.Summary = `</title><script>summary</script>`
 	req.Agent = `"><script>agent</script>`
 	c.record(req, 201)
-	if html := c.score(); strings.Contains(html, "<script") || !strings.Contains(html, "&lt;script&gt;summary") {
+	if html := c.score(); strings.Count(html, "<script") != 1 || !strings.Contains(html, "&lt;script&gt;summary") {
 		t.Fatal(html)
 	}
+}
+
+func TestScorePolicyAllowsOnlyTheServedScript(t *testing.T) {
+	c := open(t, ":memory:")
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Host = "127.0.0.1:7337"
+	w := httptest.NewRecorder()
+	c.ServeHTTP(w, r)
+	_, rest, _ := strings.Cut(w.Body.String(), `<script id="script">`)
+	script, _, found := strings.Cut(rest, "</script>")
+	sum := sha256.Sum256([]byte(script))
+	want := "script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "';"
+	if policy := w.Header().Get("Content-Security-Policy"); !found || !strings.Contains(policy, want) {
+		t.Fatalf("policy %q does not contain %q", policy, want)
+	}
+}
+
+func TestScoreIsStableWithinAMinute(t *testing.T) {
+	c := open(t, ":memory:")
+	req := checkpoint("github.com/acme/widget")
+	req.OccurredAt = time.Now().UTC()
+	c.record(req, 201)
+	for range 3 {
+		start := time.Now().Truncate(time.Minute)
+		first, second := c.score(), c.score()
+		if !time.Now().Truncate(time.Minute).Equal(start) {
+			continue
+		}
+		if first != second {
+			t.Fatal("page changed without a ledger change")
+		}
+		if !strings.Contains(first, `<rect class="active" x="7`) {
+			t.Fatal("a new checkpoint has no status bar")
+		}
+		return
+	}
+	t.Fatal("no two renders fell within one minute")
 }

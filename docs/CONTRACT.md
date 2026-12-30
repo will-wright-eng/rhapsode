@@ -291,7 +291,9 @@ Returns `version`, `mode` (`local`), `machine` (local hostname) and `time`.
 
 ## Score view
 
-`GET /` returns a read-only HTML page covering the last 84 days. It sits outside `/v1`, and its markup is not a stable interface. It takes no parameters, runs no scripts and loads nothing external.
+`GET /` returns a read-only HTML page covering the last 84 days. It sits outside `/v1`, and its markup is not a stable interface. It takes no parameters and loads nothing external.
+
+One inline script, allowed by its hash in the content security policy, polls `GET /` every 5 seconds while the page is visible and swaps in changes. Output is identical within a minute unless the ledger changes. The script also filters projects, shows marker details and opens history from a marker. Without scripts, the page is a complete static view.
 
 Each live project appears in exactly one group, using the first rule that applies:
 
@@ -446,7 +448,7 @@ Nothing runs in the background, so a queued checkpoint waits until `rhap` is nex
 | 16 | The server refuses a non-loopback bind |
 | 17 | A request with a foreign `Host`, or a cross-origin browser write, returns `forbidden` and records nothing |
 | 18 | With the server stopped, `rhap doctor` reports queue counts and exits 5 |
-| 19 | A project appears in one score view group, and text from checkpoints is escaped |
+| 19 | A project appears in one score view group, and text from checkpoints is escaped. The content security policy allows only the page's own script |
 | 20 | `rhap context` prints nothing and exits 0 for a folder without a remote or link, or a stopped server |
 | 21 | `rhap context` reports an untracked remote without creating a project, and counts commits since the latest checkpoint |
 

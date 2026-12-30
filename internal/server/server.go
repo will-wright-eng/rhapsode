@@ -83,7 +83,7 @@ func (s *Server) Handler() http.Handler {
 			}
 			if html, ok := result.(document); ok {
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+				w.Header().Set("Content-Security-Policy", scorePolicy)
 				w.Write(html)
 				return
 			}
