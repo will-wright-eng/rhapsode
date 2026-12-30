@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rhap context:*)",
+      "Bash(rhap get:*)",
+      "Bash(rhap find:*)",
+      "Bash(rhap log:*)",
+      "Bash(rhap stale:*)",
+      "Bash(rhap checkpoint:*)",
+      "Bash(rhap sweep:*)",
+      "Bash(rhap doctor:*)",
+      "Bash(rhap instructions:*)"
+    ]
+  }
+}

@@ -24,8 +24,13 @@ func TestContext(t *testing.T) {
 	}
 	git(t, "init", "-q", "-b", "main")
 	git(t, "remote", "add", "origin", "git@github.com:org/widget.git")
-	if got := show(); got != "" {
+	if got := show(); got != "Rhapsode project ledger: widget has no project yet. The first checkpoint creates one.\n" {
 		t.Fatalf("unknown remote printed %q", got)
+	}
+	var projects api.Page[api.Project]
+	f.run(0, &projects, "find")
+	if len(projects.Items) != 0 {
+		t.Fatal("context created a project")
 	}
 	record := func(status, summary string, args ...string) string {
 		var r api.RecordResponse
@@ -52,5 +57,80 @@ Recent checkpoints, newest first:
 	f.offline.Store(true)
 	if got := strings.TrimSpace(show("--json")); got != `{"context":""}` {
 		t.Fatal(got)
+	}
+}
+
+func TestContextUnrecordedCommits(t *testing.T) {
+	f := setup(t)
+	git(t, "init", "-q", "-b", "main")
+	git(t, "remote", "add", "origin", "git@github.com:org/widget.git")
+	git(t, "config", "user.name", "Fixture")
+	git(t, "config", "user.email", "fixture@example.org")
+	commit := func() { git(t, "commit", "-q", "--no-verify", "--no-gpg-sign", "--allow-empty", "-m", "work") }
+	expect := func(want string) {
+		t.Helper()
+		got := f.run(0, nil, "context")
+		if want == "" && strings.Contains(got, "This checkout") || !strings.Contains(got, want) {
+			t.Fatalf("expected %q in %s", want, got)
+		}
+	}
+	commit()
+	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	expect("")
+	commit()
+	expect("has 1 commit that")
+	commit()
+	expect("has 2 commits that")
+	f.run(0, nil, "checkpoint", "--inferred", "--status", "active", "--summary", "Reviewed")
+	expect("")
+	git(t, "checkout", "-q", "HEAD~1")
+	expect("")
+}
+
+func TestContextWaitsForDelivery(t *testing.T) {
+	f := setup(t)
+	git(t, "init", "-q", "-b", "main")
+	git(t, "remote", "add", "origin", "git@github.com:org/widget.git")
+	f.offline.Store(true)
+	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	if got := f.run(0, nil, "context"); strings.Contains(got, "no project") {
+		t.Fatal(got)
+	}
+	f.offline.Store(false)
+	if got := f.run(0, nil, "context"); !strings.Contains(got, "is active") {
+		t.Fatal(got)
+	}
+}
+
+func TestDetectedAgent(t *testing.T) {
+	f := setup(t)
+	f.run(0, nil, "add", "Beacon")
+	for _, tt := range []struct {
+		name, override, claude, codex string
+		args                          []string
+		agent, session                string
+	}{
+		{name: "claude", claude: "c1", agent: "claude-code", session: "c1"},
+		{name: "codex", codex: "x1", agent: "codex", session: "x1"},
+		{name: "nested", claude: "c1", codex: "x1", agent: "unknown"},
+		{name: "nested with flag", claude: "c1", codex: "x1", args: []string{"--agent", "codex"}, agent: "codex", session: "x1"},
+		{name: "explicit session", claude: "c1", args: []string{"--session", "mine"}, agent: "claude-code", session: "mine"},
+		{name: "variable wins", override: "other", claude: "c1", agent: "other"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("RHAP_AGENT", tt.override)
+			t.Setenv("CLAUDECODE", tt.claude)
+			t.Setenv("CLAUDE_CODE_SESSION_ID", tt.claude)
+			t.Setenv("CODEX_THREAD_ID", tt.codex)
+			var r api.RecordResponse
+			f.run(0, &r, append([]string{"checkpoint", "--status", "active", "--summary", "Update"}, tt.args...)...)
+			session := ""
+			if r.Checkpoint.Session != nil {
+				session = *r.Checkpoint.Session
+			}
+			if r.Checkpoint.Agent != tt.agent || session != tt.session {
+				t.Fatalf("got agent %q and session %q", r.Checkpoint.Agent, session)
+			}
+		})
 	}
 }

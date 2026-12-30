@@ -1,6 +1,6 @@
 # Rhapsode: component design
 
-Status: Single-machine proof of concept, manual sweep and score view complete. Agent integration is installed, and both agents pass the live handoff with Codex in its default sandbox plus the shipped rule. The session-start hook has yet to be confirmed in a live session. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
+Status: Single-machine proof of concept, manual sweep and score view complete. Agent integration is installed, and both agents pass the live handoff with Codex in its default sandbox plus the shipped rule. The session-start hook is confirmed in a live Claude Code session and has yet to be confirmed in Codex. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 
@@ -46,7 +46,7 @@ Every proof-of-concept operation, field and command is defined in [CONTRACT.md](
 | `rhap find`, `rhap get`, `rhap log`, `rhap stale` | Inspect the ledger; `--json` on all of them |
 | `rhap checkpoint` | Record a change, filling in repo, branch and commit; the server stamps the local hostname |
 | `rhap sweep` | Report Git HEADs missing from project history |
-| `rhap context` | Print status and recent checkpoints for a session hook, or nothing if unavailable |
+| `rhap context` | Print status, recent checkpoints and unrecorded commits for a session hook, or that the repository is untracked |
 | `rhap instructions` | Print the everyday instruction or use `rhap instructions sweep` for a manual review |
 | `rhap doctor` | Check the server connection and queue |
 
@@ -61,6 +61,7 @@ Agents use the CLI. Both Claude Code and Codex have a shell, so MCP would add a 
 | Know when to record a checkpoint | Custom instruction | It is a judgement the agent makes in any session |
 | See status when a session starts | `SessionStart` hook running `rhap context` | It should happen every time without the agent deciding |
 | Reach the server from Codex | Codex `prefix_rule` | The sandbox blocks loopback and the offline queue |
+| Run `rhap` in Claude Code without prompts | `permissions.allow` entries | Stricter permission modes ask before each command |
 | Review a sweep | `rhapsode-sweep` skill | It is an occasional procedure, so it stays out of context until needed |
 
 The files live in [`agents/`](../agents) and are installed with `make integrations`, as described in the [readme](../readme.md#connect-an-agent). The script edits only entries it owns, can be repeated safely and backs up each file it changes.
@@ -69,6 +70,7 @@ The files live in [`agents/`](../agents) and are installed with `make integratio
 - **The hook states facts.** It prints a short note without directions. Checkpoint text comes from other agents, so it is context, never an instruction to follow.
 - **The hook is optional.** It stays silent when it can't help, and the custom instruction still tells the agent to run `rhap get`.
 - **The rule is narrow.** It lets everyday commands run outside the Codex sandbox. Owner-only commands and project edits still need approval. Opening network access and the queue folder for the whole sandbox would expose more.
+- **The Claude Code permissions match the rule.** They add only `rhap instructions`, which the sweep skill needs. Owner-only commands and project edits still ask.
 - **The skill holds no procedure.** It runs `rhap instructions sweep`, so the text always matches the installed CLI.
 
 ### Custom instruction
@@ -182,6 +184,7 @@ Rules:
 | Standing instruction | Tells the agent when a checkpoint is warranted |
 | Session-start hook | Runs `rhap context` to show the project's current status |
 | Sandbox rule | Lets Codex run `rhap` outside its sandbox |
+| Permissions | Let Claude Code run everyday `rhap` commands without asking |
 | Sweep skill | Packages the manual review |
 
 ### Adapters

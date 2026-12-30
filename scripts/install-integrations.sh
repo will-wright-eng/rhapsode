@@ -69,8 +69,8 @@ plan_instruction() {
   fi
 }
 
-plan_hook() {
-  local file=$1 out=$2 source=$1
+plan_settings() {
+  local file=$1 out=$2 permissions=${3:-} source=$1
   if [ ! -s "$file" ]; then
     source=$work/empty.json
     echo '{}' > "$source"
@@ -82,6 +82,12 @@ plan_hook() {
     then (.hooks.SessionStart[].hooks[]? | select(ours)) += $hook
     else .hooks.SessionStart += [{hooks: [$hook]}]
     end' "$source" > "$out" || fail "Could not read $file as hook settings. Nothing was changed"
+  if [ -n "$permissions" ]; then
+    jq --slurpfile ours "$permissions" '
+      .permissions.allow = ((.permissions.allow // []) | . + ($ours[0].permissions.allow - .))
+      ' "$out" > "$out.allowed" || fail "Could not read permissions in $file. Nothing was changed"
+    mv "$out.allowed" "$out"
+  fi
   if [ -s "$file" ] && [ "$(jq -S . "$file")" = "$(jq -S . "$out")" ]; then
     cat "$file" > "$out"
   fi
@@ -93,10 +99,10 @@ for agent in "$claude" "$codex"; do
     echo "skip       $agent does not exist"
   elif [ "$agent" = "$claude" ]; then
     plan_instruction "$claude/CLAUDE.md" "$work/claude.md"
-    plan_hook "$claude/settings.json" "$work/claude.json"
+    plan_settings "$claude/settings.json" "$work/claude.json" agents/claude/permissions.json
   else
     plan_instruction "$codex/AGENTS.md" "$work/codex.md"
-    plan_hook "$codex/hooks.json" "$work/codex.json"
+    plan_settings "$codex/hooks.json" "$work/codex.json"
   fi
 done
 

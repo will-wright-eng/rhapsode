@@ -6,12 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
 const (
-	settings = `{"model": "opus", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other stop"}]}], "SessionStart": [{"matcher": ".*", "hooks": [{"type": "command", "command": "other start"}]}]}}`
+	settings = `{"model": "opus", "permissions": {"allow": ["Bash(ls:*)", "Bash(rhap get:*)"], "deny": ["Read(.env)"]}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other stop"}]}], "SessionStart": [{"matcher": ".*", "hooks": [{"type": "command", "command": "other start"}]}]}}`
 	notes    = "# Mine\n\nKeep this line"
 )
 
@@ -141,6 +142,19 @@ func TestInstallPreservesAndRepeats(t *testing.T) {
 		if stop := commands(t, raw, "Stop"); len(stop) != 1 || !strings.Contains(raw, `"model": "opus"`) {
 			t.Fatal(name, raw)
 		}
+	}
+	var file struct {
+		Permissions struct{ Allow, Deny []string }
+	}
+	if err := json.Unmarshal([]byte(h.read(".claude/settings.json")), &file); err != nil {
+		t.Fatal(err)
+	}
+	allow := file.Permissions.Allow
+	if len(allow) != 10 || allow[0] != "Bash(ls:*)" || !slices.Contains(allow, "Bash(rhap checkpoint:*)") || len(file.Permissions.Deny) != 1 {
+		t.Fatal(file)
+	}
+	if strings.Contains(h.read(".codex/hooks.json"), "rhap checkpoint") {
+		t.Fatal("added Claude Code permissions to Codex")
 	}
 	for _, name := range []string{".claude/CLAUDE.md", ".codex/AGENTS.md"} {
 		if text := h.read(name); !strings.HasPrefix(text, notes+"\n") || !strings.Contains(text, "Rhapsode v1.") {

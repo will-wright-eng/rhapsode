@@ -29,8 +29,8 @@ func (a *app) everyday(root *cobra.Command) {
 	f := cp.Flags()
 	f.String("status", "", "active, paused, blocked, shipped or abandoned")
 	f.String("summary", "", "One or two sentences about the change")
-	f.String("agent", "", "Agent name (defaults to RHAP_AGENT)")
-	f.String("session", "", "Agent session id")
+	f.String("agent", "", "Agent name (defaults to RHAP_AGENT, then the detected agent)")
+	f.String("session", "", "Agent session id (detected in Claude Code and Codex)")
 	f.String("corrects", "", "Id of the checkpoint to replace")
 	f.String("at", "", "Occurrence time in RFC 3339")
 	f.Bool("inferred", false, "Record an inference without changing status")
@@ -93,6 +93,33 @@ func (a *app) project(args []string) (string, error) {
 func flagString(cmd *cobra.Command, key string) string { v, _ := cmd.Flags().GetString(key); return v }
 func flagBool(cmd *cobra.Command, key string) bool     { v, _ := cmd.Flags().GetBool(key); return v }
 
+var sessionVariables = map[string]string{
+	"claude-code": "CLAUDE_CODE_SESSION_ID",
+	"codex":       "CODEX_THREAD_ID",
+}
+
+func chooseAgent(explicit string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if agent := os.Getenv("RHAP_AGENT"); agent != "" {
+		return agent
+	}
+	claude, codex := os.Getenv("CLAUDECODE") != "", os.Getenv("CODEX_THREAD_ID") != ""
+	switch {
+	case claude && codex:
+		// One agent launched the other, and the environment doesn't say which is inner.
+		return "unknown"
+	case claude:
+		return "claude-code"
+	case codex:
+		return "codex"
+	case terminal():
+		return "human"
+	}
+	return "unknown"
+}
+
 func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 	defer a.warnRejected()
 	now := time.Now().UTC()
@@ -118,15 +145,10 @@ func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 			sel.ID = d.Project.ID
 		}
 	}
-	agent := flagString(cmd, "agent")
-	if agent == "" {
-		agent = os.Getenv("RHAP_AGENT")
-	}
-	if agent == "" {
-		agent = "unknown"
-		if terminal() {
-			agent = "human"
-		}
+	agent := chooseAgent(flagString(cmd, "agent"))
+	session := flagString(cmd, "session")
+	if session == "" {
+		session = os.Getenv(sessionVariables[agent])
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -138,7 +160,7 @@ func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 		Summary:    flagString(cmd, "summary"),
 		Source:     "reported",
 		Agent:      agent,
-		Session:    optional(flagString(cmd, "session")),
+		Session:    optional(session),
 		Corrects:   optional(flagString(cmd, "corrects")),
 		OccurredAt: now,
 	}

@@ -62,6 +62,7 @@ The first command shows the changes and the second makes them. In Codex, then op
 | Standing instruction | Marked block in `~/.claude/CLAUDE.md` | Marked block in `~/.codex/AGENTS.md` |
 | [Session-start hook](agents/session-start.json) | `~/.claude/settings.json` | `~/.codex/hooks.json` |
 | [Sandbox rule](agents/codex/rhapsode.rules) | Not needed | `~/.codex/rules/rhapsode.rules` |
+| [Permissions](agents/claude/permissions.json) | `~/.claude/settings.json` | Not needed |
 | [Sweep skill](agents/skills/rhapsode-sweep/SKILL.md) | Link in `~/.claude/skills/` | `~/.agents/skills/rhapsode-sweep` |
 
 Run it again after updating Rhapsode. It changes only its own entries, writes nothing when everything is current and leaves a `.rhapsode-backup-<time>` copy beside any file it replaces. It stops before writing if a settings file or its markers are damaged. An agent that isn't installed is skipped.
@@ -79,7 +80,7 @@ rhap instructions sweep
 
 A manual sweep checks the current checkout, linked Git roots, or the paths you supply. It reports unfamiliar projects and commits missing from history. It skips uncommitted changes. Like other reads, it can deliver previously queued checkpoints.
 
-Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. A new commit alone is insufficient evidence of a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
+Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. For untracked repositories, the agent asks which to add and with what status. A new commit alone is insufficient evidence of a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
 
 ## Verify
 

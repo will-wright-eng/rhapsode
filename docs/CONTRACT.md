@@ -326,7 +326,9 @@ Map HTTP 400 and 422 to exit 6, 404 to 3, 409 to 4 and 500 to 1, except for queu
 
 If none applies, exit 3 with CLI problem code `project_required` and suggest `rhap add`. An unknown remote on a read exits 3 with `not_found`, but the first checkpoint can create its project. Use the main checkout's root for links across worktrees. No subfolder projects within a repository.
 
-**Choosing the agent.** `--agent`, then the `RHAP_AGENT` variable, then `human` in a terminal, otherwise `unknown`.
+**Choosing the agent.** `--agent`, then the `RHAP_AGENT` variable, then the agent whose environment is present, then `human` in a terminal, otherwise `unknown`. `CLAUDECODE` means `claude-code` and `CODEX_THREAD_ID` means `codex`. If both are present, one agent launched the other, so the result is `unknown` without an explicit name.
+
+**Choosing the session.** `--session`, then `CLAUDE_CODE_SESSION_ID` when the chosen agent is `claude-code` or `CODEX_THREAD_ID` when it is `codex`, otherwise null.
 
 | Exit code | Meaning |
 |---|---|
@@ -396,7 +398,7 @@ A sweep creates no projects or checkpoints. The usual queue flush runs before th
 | `rhap queue flush` | Sends waiting checkpoints now | `POST /v1/checkpoints` |
 | `rhap queue drop <id>` | Discards one that never reached the server. Owner only | None |
 | `rhap doctor` | Checks the connection, local hostname, clock, queue and project match | `GET /v1/health`, `GET /v1/resolve` |
-| `rhap context` | Prints status and recent history for a session hook | `GET /v1/resolve`, `GET /v1/projects/{project}` |
+| `rhap context` | Prints status, recent history and unrecorded commits for a session hook | `GET /v1/resolve`, `GET /v1/projects/{project}` |
 | `rhap instructions [sweep]` | Prints the everyday or sweep instruction | None |
 | `rhap version` | Prints the CLI version | None |
 
@@ -406,7 +408,11 @@ For local commands, `--json` prints an object with the requested values, `items`
 
 `rhap context` prints the current project's name, slug, status and three latest uncorrected checkpoints as plain statements, one line per checkpoint. A session-start hook adds this text to the agent's context.
 
-It runs in every folder an agent opens, so an unknown project, an unavailable server or any other lookup failure prints nothing and exits 0. With `--json` it prints `{"context":"…"}`, empty in those cases. Use `rhap doctor` to find the cause. Like other reads, it first tries to deliver queued checkpoints.
+If HEAD has commits that aren't reachable from the newest uncorrected checkpoint commit among the 10 latest, a final line gives their number. Both sources count. The line is left out when that commit isn't in the local repository.
+
+For a repository whose remote has no project, it prints one line saying so. It never creates the project. While queued checkpoints can't be delivered, it leaves out both this line and the commit count, because the queue may already cover them.
+
+It runs in every folder an agent opens, so a folder without a remote or link, a missing linked project, an unavailable server or any other lookup failure prints nothing and exits 0. With `--json` it prints `{"context":"…"}`, empty in those cases. Use `rhap doctor` to find the cause. Like other reads, it first tries to deliver queued checkpoints.
 
 ### Offline queue
 
@@ -441,7 +447,8 @@ Nothing runs in the background, so a queued checkpoint waits until `rhap` is nex
 | 17 | A request with a foreign `Host`, or a cross-origin browser write, returns `forbidden` and records nothing |
 | 18 | With the server stopped, `rhap doctor` reports queue counts and exits 5 |
 | 19 | A project appears in one score view group, and text from checkpoints is escaped |
-| 20 | `rhap context` prints nothing and exits 0 for an unknown project or a stopped server |
+| 20 | `rhap context` prints nothing and exits 0 for a folder without a remote or link, or a stopped server |
+| 21 | `rhap context` reports an untracked remote without creating a project, and counts commits since the latest checkpoint |
 
 ## References
 

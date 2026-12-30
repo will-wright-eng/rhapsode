@@ -31,6 +31,9 @@ func setup(t *testing.T) *fixture {
 	t.Setenv("HOME", dir)
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("RHAP_AGENT", "test-agent")
+	for _, name := range []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"} {
+		t.Setenv(name, "")
+	}
 	t.Chdir(dir)
 	db, err := server.Open(":memory:", "test-host", []string{"tool", "app"})
 	if err != nil {

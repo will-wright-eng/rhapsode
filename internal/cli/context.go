@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -14,18 +15,52 @@ const contextCheckpoints = 3
 
 // A session hook runs this in every folder, so failures stay silent and rhap doctor explains them.
 func (a *app) context(_ *cobra.Command, _ []string) (any, error) {
+	text := a.contextText()
+	if text == "" && !a.json {
+		return nil, nil
+	}
+	return map[string]string{"context": text}, nil
+}
+
+func (a *app) contextText() string {
+	sel, err := a.selector(nil)
+	if err != nil {
+		return ""
+	}
 	var d api.Details
 	key, err := a.project(nil)
 	if err == nil {
 		err = a.get(projectPath(key), &d)
 	}
 	if err != nil {
-		if a.json {
-			return map[string]string{"context": ""}, nil
+		var p *api.Problem
+		if sel.ID == "" && !a.deliveryStopped && errors.As(err, &p) && p.Code == "not_found" {
+			return fmt.Sprintf("Rhapsode project ledger: %s has no project yet. The first checkpoint creates one.", sel.Name)
 		}
-		return nil, nil
+		return ""
 	}
-	return map[string]string{"context": describe(d)}, nil
+	text := describe(d)
+	if !a.deliveryStopped {
+		text += unrecorded(d.Checkpoints)
+	}
+	return text
+}
+
+func unrecorded(newestFirst []api.Checkpoint) string {
+	for _, cp := range newestFirst {
+		if cp.CorrectedBy != nil || cp.Commit == nil {
+			continue
+		}
+		switch count := gitAt("", "rev-list", "--count", "HEAD", "^"+*cp.Commit); count {
+		case "", "0":
+			return ""
+		case "1":
+			return "\nThis checkout has 1 commit that the latest checkpoint does not cover."
+		default:
+			return fmt.Sprintf("\nThis checkout has %s commits that the latest checkpoint does not cover.", count)
+		}
+	}
+	return ""
 }
 
 func describe(d api.Details) string {
