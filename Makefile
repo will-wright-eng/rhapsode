@@ -3,7 +3,7 @@
 BINARIES  := rhap rhapsode-server
 PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
 SOURCES   := cmd internal scripts
-DATA_DIR  := .rhapsode
+DATA_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/rhapsode
 URL       := http://127.0.0.1:7337
 LABEL     := dev.rhapsode.server
 SERVICE   := gui/$(shell id -u)/$(LABEL)
@@ -85,7 +85,7 @@ status: ## Show the server process and connection
 
 .PHONY: logs
 logs: ## Follow the server log
-	tail -f $(DATA_DIR)/rhapsode.log
+	tail -f "$(DATA_DIR)/rhapsode.log"
 
 .PHONY: score
 score: ## Open the score view in a browser

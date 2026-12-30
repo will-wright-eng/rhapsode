@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -15,7 +14,10 @@ import (
 	"golang.org/x/term"
 
 	"github.com/will-wright-eng/rhapsode/internal/api"
+	"github.com/will-wright-eng/rhapsode/internal/paths"
 )
+
+var Version = "dev"
 
 type app struct {
 	out, errOut     io.Writer
@@ -55,7 +57,7 @@ func exitCode(p *api.Problem) int {
 
 func Run(args []string, out, errOut io.Writer) int {
 	a := &app{out: out, errOut: errOut, budget: 2 * time.Second}
-	root := &cobra.Command{Use: "rhap", Short: "Inspect and record project progress", SilenceUsage: true, SilenceErrors: true}
+	root := &cobra.Command{Use: "rhap", Short: "Inspect and record project progress", Version: Version, SilenceUsage: true, SilenceErrors: true}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetOut(out)
 	root.SetErr(errOut)
@@ -63,11 +65,11 @@ func Run(args []string, out, errOut io.Writer) int {
 	flags.BoolVar(&a.json, "json", false, "Print JSON")
 	flags.StringVar(&a.server, "server", "", "Override the loopback server URL")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
-		dir, err := os.UserConfigDir()
+		dir, err := paths.Dir()
 		if err != nil {
 			return local("internal", err.Error())
 		}
-		a.dir = filepath.Join(dir, "rhapsode")
+		a.dir = dir
 		if err := a.load(); err != nil {
 			return local("internal", err.Error())
 		}

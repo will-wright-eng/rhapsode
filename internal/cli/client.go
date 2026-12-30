@@ -55,7 +55,7 @@ func (a *app) clientCommands(root *cobra.Command) {
 	})
 	help.ValidArgs = []string{"sweep"}
 	a.command(root, "version", "Print the CLI version", cobra.NoArgs, func(_ *cobra.Command, _ []string) (any, error) {
-		return map[string]string{"version": "v1"}, nil
+		return map[string]string{"version": Version}, nil
 	})
 }
 

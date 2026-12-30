@@ -73,9 +73,7 @@ func write(t *testing.T, name string, age time.Duration) {
 
 func endQuietPeriod(t *testing.T) {
 	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(os.Getenv("HOME"), "Library", "Application Support", "rhapsode", "sessions", "*.json"))
-	linux, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "rhapsode", "sessions", "*.json"))
-	files = append(files, linux...)
+	files, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "rhapsode", "sessions", "*.json"))
 	if len(files) == 0 {
 		t.Fatal("no session files")
 	}
