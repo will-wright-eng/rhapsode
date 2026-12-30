@@ -100,7 +100,7 @@ func TestScoreRangeFollowsTheCookie(t *testing.T) {
 		marks int
 	}{
 		"day": {"day", 1}, "week": {"week", 2}, "month": {"month", 3}, "quarter": {"12 weeks", 4},
-		"year": {"year", 5}, "": {"month", 3}, "bogus": {"month", 3},
+		"year": {"year", 5}, "": {"day", 1}, "bogus": {"day", 1},
 	} {
 		html := c.scoreFor(name)
 		if got := strings.Count(html, "<tr data-checkpoint="); got != want.marks {

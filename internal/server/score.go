@@ -49,7 +49,7 @@ var scoreRanges = []scoreRange{
 	{"year", "year", 365 * day, 73 * day, "Jan 2"},
 }
 
-const defaultScoreRange = "month"
+const defaultScoreRange = "day"
 
 func (r *request) scoreRange() scoreRange {
 	name := defaultScoreRange
