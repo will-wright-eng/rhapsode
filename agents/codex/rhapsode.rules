@@ -1,0 +1,7 @@
+prefix_rule(
+    pattern = ["rhap", ["context", "get", "find", "log", "stale", "checkpoint", "sweep", "doctor"]],
+    decision = "allow",
+    justification = "The project ledger needs loopback access and its offline queue, which the sandbox blocks",
+    match = ["rhap get --json", "rhap checkpoint --agent codex --status active --summary Started --json"],
+    not_match = ["rhap merge a --into b --yes", "rhap confirm --yes", "rhap queue drop id --yes"],
+)

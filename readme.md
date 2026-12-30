@@ -48,7 +48,16 @@ If the server is offline, a checkpoint with a remote, local link or project ID i
 
 ## Connect an agent
 
-Put the `rhap` binary on the agent's PATH and run `rhap instructions` for the text to paste into its custom instructions. Use `CLAUDE.md` for Claude Code and `AGENTS.md` for Codex. Both agents need shell access to run `rhap` and reach the local server.
+The agent needs shell access and `rhap` on its PATH. Set up each piece once, from the repository root.
+
+| Piece | Claude Code | Codex |
+|---|---|---|
+| Standing instruction | Append `rhap instructions` to `~/.claude/CLAUDE.md` | Append `rhap instructions` to `~/.codex/AGENTS.md` |
+| Session-start hook | Merge [`agents/session-start.json`](agents/session-start.json) into `~/.claude/settings.json` | Merge the same file into `~/.codex/hooks.json`, then trust it with `/hooks` |
+| Sandbox rule | Not needed | Copy [`agents/codex/rhapsode.rules`](agents/codex/rhapsode.rules) to `~/.codex/rules/` |
+| Sweep skill | Link `~/.claude/skills/rhapsode-sweep` to the shared copy | Copy [`agents/skills/rhapsode-sweep`](agents/skills/rhapsode-sweep/SKILL.md) to `~/.agents/skills/` |
+
+Append to the existing `SessionStart` list so other hooks keep working. Use the absolute path to `rhap` in the hook if the agent starts without your shell's PATH. Without the sandbox rule, Codex's `workspace-write` mode blocks both the server and the offline queue, so checkpoints fail instead of being queued.
 
 ## Sweep local repositories
 
@@ -61,7 +70,7 @@ rhap instructions sweep
 
 A manual sweep checks the current checkout, linked Git roots, or the paths you supply. It reports unfamiliar projects and commits missing from history. It skips uncommitted changes. Like other reads, it can deliver previously queued checkpoints.
 
-Give the sweep instructions to the agent reviewing the findings. A new commit alone is insufficient evidence of a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
+Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. A new commit alone is insufficient evidence of a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
 
 ## Verify
 
@@ -77,7 +86,7 @@ The live test requires signed-in `claude` and `codex` CLIs on PATH. It uses both
 make test-live
 ```
 
-The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
+The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Codex runs in its default sandbox with the shipped rule, so the test fails if the rule stops working. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
 
 ## References
 

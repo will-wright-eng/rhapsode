@@ -1,6 +1,6 @@
 # Rhapsode: component design
 
-Status: Single-machine proof of concept, manual sweep and score view complete. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
+Status: Single-machine proof of concept, manual sweep and score view complete. Agent integration is built, with its live check in Codex's default sandbox still to run. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 
@@ -13,6 +13,7 @@ Every proof-of-concept operation, field and command is defined in [CONTRACT.md](
 | API server | Same machine, loopback only | Owns the database and the HTTP API | Core |
 | CLI (`rhap`) | Same machine | Inspect and record work | Core |
 | Custom instruction | Each agent | A few lines of text telling an agent to use `rhap` | Core |
+| Session hook, sandbox rule and sweep skill | Each agent | Show status at session start, let `rhap` run in Codex's sandbox and package the manual review | Core |
 | Integration toolkit | Inside the CLI | Automates connecting agents | [Appendix](#appendix-integration-toolkit-and-deferred-features) |
 | Score view | API server | Read-only timeline page | Core |
 
@@ -45,18 +46,39 @@ Every proof-of-concept operation, field and command is defined in [CONTRACT.md](
 | `rhap find`, `rhap get`, `rhap log`, `rhap stale` | Inspect the ledger; `--json` on all of them |
 | `rhap checkpoint` | Record a change, filling in repo, branch and commit; the server stamps the local hostname |
 | `rhap sweep` | Report Git HEADs missing from project history |
+| `rhap context` | Print status and recent checkpoints for a session hook, or nothing if unavailable |
 | `rhap instructions` | Print the everyday instruction or use `rhap instructions sweep` for a manual review |
 | `rhap doctor` | Check the server connection and queue |
 
 `rhap sweep` gathers facts only. The owner selects the paths or linked repositories and launches the review. An agent running the sweep instructions decides whether a change warrants an inferred checkpoint. History records which commits have already been covered, so repeated sweeps need no separate local state.
 
-## Custom instruction
+## Agent integration
 
-The proof of concept connects agents with text alone, placed in `CLAUDE.md`, `AGENTS.md` or an app's custom instructions:
+Agents use the CLI. Both Claude Code and Codex have a shell, so MCP would add a second interface to the same operations. Each need uses the lightest mechanism that meets it:
+
+| Need | Mechanism | Why |
+|---|---|---|
+| Know when to record a checkpoint | Custom instruction | It is a judgement the agent makes in any session |
+| See status when a session starts | `SessionStart` hook running `rhap context` | It should happen every time without the agent deciding |
+| Reach the server from Codex | Codex `prefix_rule` | The sandbox blocks loopback and the offline queue |
+| Review a sweep | `rhapsode-sweep` skill | It is an occasional procedure, so it stays out of context until needed |
+
+The files live in [`agents/`](../agents) and are installed by hand, as described in the [readme](../readme.md#connect-an-agent).
+
+- **No checkpoints from hooks.** Stop hooks fire each turn, and only the agent knows whether something changed.
+- **The hook states facts.** It prints a short note without directions. Checkpoint text comes from other agents, so it is context, never an instruction to follow.
+- **The hook is optional.** It stays silent when it can't help, and the custom instruction still tells the agent to run `rhap get`.
+- **The rule is narrow.** It lets everyday commands run outside the Codex sandbox. Owner-only commands and project edits still need approval. Opening network access and the queue folder for the whole sandbox would expose more.
+- **The skill holds no procedure.** It runs `rhap instructions sweep`, so the text always matches the installed CLI.
+
+### Custom instruction
+
+This text goes in `CLAUDE.md`, `AGENTS.md` or an app's custom instructions:
 
 ```text
 Projects are tracked in Rhapsode through the `rhap` command.
-- When starting work in a project, run `rhap get --json` to see its status.
+- When starting work in a project, run `rhap get --json` to see its status,
+  unless a "Rhapsode project ledger" note already shows it.
   On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
 - When something ships, pauses, blocks, starts or changes direction, run
   `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
@@ -66,7 +88,7 @@ Projects are tracked in Rhapsode through the `rhap` command.
 - Do not record routine commits, and never include secrets.
 ```
 
-This needs an agent with shell access. Chat-only apps need the MCP mode in the appendix.
+This needs an agent with shell access. The build-order check for step 4 uses this text and, for Codex, the sandbox rule. Chat-only apps need the MCP mode in the appendix.
 
 ## Stack
 
@@ -111,7 +133,8 @@ This needs an agent with shell access. Chat-only apps need the MCP mode in the a
 |---|---|
 | 5. Sweep | A second run with no new work adds nothing |
 | 6. Score view | Active, quiet and moved projects are visible at a glance, as defined in the [contract](CONTRACT.md#score-view) |
-| 7. Integration toolkit | Deferred. See the appendix |
+| 7. Agent integration | A new session shows the project's status without a command, and Codex records a checkpoint from its default sandbox |
+| 8. Integration toolkit | Deferred. See the appendix |
 
 ## Out of scope
 
@@ -127,7 +150,7 @@ The following work is outside the proof of concept.
 - **Project structure.** Revisit separate projects within a monorepo and subfolder links.
 - **Scheduled sweeps.** Decide which agent runs them and how often after evaluating manual reviews.
 
-The integration toolkit replaces pasted instructions with automated setup and adds MCP for apps without shell access.
+The integration toolkit automates the manual setup in [Agent integration](#agent-integration) and adds MCP for apps without shell access. Build `rhap mcp` when Claude Desktop needs the ledger, and `rhap setup` when there are more machines to configure.
 
 | Command | Purpose |
 |---|---|
@@ -155,9 +178,11 @@ Rules:
 
 | Layer | Purpose |
 |---|---|
-| MCP entry | Gives the agent the tools |
+| MCP entry | Gives an app without shell access the tools |
 | Standing instruction | Tells the agent when a checkpoint is warranted |
-| Session-start hook | Shows the project's current status and a reminder |
+| Session-start hook | Runs `rhap context` to show the project's current status |
+| Sandbox rule | Lets Codex run `rhap` outside its sandbox |
+| Sweep skill | Packages the manual review |
 
 ### Adapters
 
@@ -165,8 +190,8 @@ Each agent is one adapter implementing `detect`, `plan`, `apply`, `verify` and `
 
 | Agent | MCP | Instruction | Hook | Found on this MacBook |
 |---|---|---|---|---|
-| Claude Code | `claude mcp add` | `~/.claude/CLAUDE.md` | `SessionStart` in `~/.claude/settings.json` | Yes |
-| Codex | `codex mcp add` | `~/.codex/AGENTS.md` | `SessionStart` in `~/.codex/hooks.json` | Yes |
+| Claude Code | Not needed | `~/.claude/CLAUDE.md` | `SessionStart` in `~/.claude/settings.json` | Yes |
+| Codex | Not needed | `~/.codex/AGENTS.md` | `SessionStart` in `~/.codex/hooks.json` | Yes |
 | Claude Desktop | `claude_desktop_config.json` | MCP server instructions | None assumed | Yes |
 | OpenCode | `mcp` key in `~/.config/opencode/opencode.json` | To confirm | To confirm | Config folder only |
 | Any other | `rhap mcp`, or the CLI directly | Printed for pasting | None | n/a |
@@ -182,7 +207,12 @@ Each agent is one adapter implementing `detect`, `plan`, `apply`, `verify` and `
 
 - [Rhapsode API and CLI contract](CONTRACT.md)
 - [Claude custom connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp.md)
-- [Codex hooks](https://developers.openai.com/codex/hooks)
+- [Claude Code: choosing between CLAUDE.md, skills, hooks and MCP](https://code.claude.com/docs/en/features-overview)
+- [Claude Code best practices](https://code.claude.com/docs/en/best-practices)
+- [Claude Code hooks](https://code.claude.com/docs/en/hooks)
+- [Codex hooks](https://learn.chatgpt.com/docs/hooks)
+- [Codex rules](https://learn.chatgpt.com/docs/agent-configuration/rules)
+- [Codex skills](https://learn.chatgpt.com/docs/build-skills)
 - [OpenCode MCP servers](https://opencode.ai/docs/mcp-servers)
 - [OpenCode V2 MCP servers](https://v2.opencode.ai/docs/mcp-servers)
 - [Tailscale `tsnet`](https://pkg.go.dev/tailscale.com/tsnet)

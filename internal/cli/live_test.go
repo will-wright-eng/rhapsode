@@ -31,9 +31,22 @@ func TestLiveAgentHandoff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	project := filepath.Join(root, "fixture")
 	if err := os.Mkdir(project, 0700); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := os.ReadFile("../../agents/codex/rhapsode.rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(project, ".codex", "rules"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, ".codex", "rules", "rhapsode.rules"), rules, 0600); err != nil {
 		t.Fatal(err)
 	}
 	build := exec.Command("go", "build", "-o", filepath.Join(root, "client"), "../../cmd/rhap")
@@ -112,7 +125,11 @@ exec "$dir/client" "$@"
 			args: []string{
 				"exec", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config",
 				"--no-subagents", "--no-read-memories", "--web-search", "disabled",
-				"--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true",
+				// The queue sits in a temporary folder, which the sandbox would otherwise leave writable.
+				"--sandbox", "workspace-write",
+				"-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+				"-c", "sandbox_workspace_write.exclude_slash_tmp=true",
+				"-c", fmt.Sprintf("projects={%q={trust_level=\"trusted\"}}", project),
 			},
 		},
 	}

@@ -396,10 +396,17 @@ A sweep creates no projects or checkpoints. The usual queue flush runs before th
 | `rhap queue flush` | Sends waiting checkpoints now | `POST /v1/checkpoints` |
 | `rhap queue drop <id>` | Discards one that never reached the server. Owner only | None |
 | `rhap doctor` | Checks the connection, local hostname, clock, queue and project match | `GET /v1/health`, `GET /v1/resolve` |
+| `rhap context` | Prints status and recent history for a session hook | `GET /v1/resolve`, `GET /v1/projects/{project}` |
 | `rhap instructions [sweep]` | Prints the everyday or sweep instruction | None |
 | `rhap version` | Prints the CLI version | None |
 
 For local commands, `--json` prints an object with the requested values, `items` for a list and `{}` for a successful change with no output. Doctor reports health, queue counts and project match. If the server is unavailable it still prints the report on stdout, with null for whatever needs the server, prints the problem on stderr and exits 5 when unreachable. Instructions and version use `instructions` and `version` respectively.
+
+### Session context
+
+`rhap context` prints the current project's name, slug, status and three latest uncorrected checkpoints as plain statements, one line per checkpoint. A session-start hook adds this text to the agent's context.
+
+It runs in every folder an agent opens, so an unknown project, an unavailable server or any other lookup failure prints nothing and exits 0. With `--json` it prints `{"context":"…"}`, empty in those cases. Use `rhap doctor` to find the cause. Like other reads, it first tries to deliver queued checkpoints.
 
 ### Offline queue
 
@@ -434,6 +441,7 @@ Nothing runs in the background, so a queued checkpoint waits until `rhap` is nex
 | 17 | A request with a foreign `Host`, or a cross-origin browser write, returns `forbidden` and records nothing |
 | 18 | With the server stopped, `rhap doctor` reports queue counts and exits 5 |
 | 19 | A project appears in one score view group, and text from checkpoints is escaped |
+| 20 | `rhap context` prints nothing and exits 0 for an unknown project or a stopped server |
 
 ## References
 

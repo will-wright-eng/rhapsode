@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "rhap context",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

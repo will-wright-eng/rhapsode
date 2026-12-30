@@ -101,6 +101,8 @@ func printObject(w io.Writer, v object) {
 		}
 	case v["uri"] != nil:
 		fmt.Fprintln(w, v["type"], v["uri"], v["label"], v["id"])
+	case v["context"] != nil:
+		fmt.Fprintln(w, v["context"])
 	case v["instructions"] != nil:
 		fmt.Fprintln(w, v["instructions"])
 	case v["version"] != nil:
