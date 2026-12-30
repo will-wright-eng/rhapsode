@@ -126,6 +126,19 @@ func TestScoreRangeFollowsTheCookie(t *testing.T) {
 	}
 }
 
+func TestScoreLinksToTheRepository(t *testing.T) {
+	c := open(t, ":memory:")
+	c.record(checkpoint("git@github.com:Acme/Widget.git"), 201)
+	c.record(checkpoint("git@work-alias:acme/gadget.git"), 201)
+	html := c.score()
+	if !strings.Contains(html, `<a href="https://github.com/acme/widget" target="_blank" rel="noreferrer">github.com/acme/widget</a>`) {
+		t.Error("missing GitHub link")
+	}
+	if !strings.Contains(html, ">work-alias/acme/gadget</span>") || strings.Contains(html, "https://work-alias") {
+		t.Error("a host without a known web page should be plain text")
+	}
+}
+
 func TestScoreEscapesCheckpoints(t *testing.T) {
 	c := open(t, ":memory:")
 	req := checkpoint("github.com/acme/widget")

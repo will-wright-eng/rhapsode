@@ -29,7 +29,7 @@ make uninstall
 
 ## See the score
 
-Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last 12 hours, week, month, 12 weeks or year, and your browser remembers the choice. Each mark is a checkpoint, and its colour and shape show what happened. The project's current status is beside its name, and the most recently updated projects come first. The page updates itself while it is open. Filter by text, click an event in the legend to hide it, or click a project or mark to open its history.
+Open <http://127.0.0.1:7337/> for a timeline of the last day. Use the menu to show the last 12 hours, week, month, 12 weeks or year, and your browser remembers the choice. Each mark is a checkpoint, and its colour and shape show what happened. The project's current status is beside its name, and the most recently updated projects come first. The page updates itself while it is open. Filter by text, click an event in the legend to hide it, or click a project or mark to open its history. An open project also links to its repository on GitHub, GitLab or Bitbucket.
 
 Each checkpoint names one event, and the project's status follows from them:
 

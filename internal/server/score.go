@@ -72,8 +72,11 @@ type scoreRow struct {
 	Project              api.Project
 	Status, StatusDetail string
 	Summary              string
+	Repos                []scoreRepo
 	Marks                []scoreMark
 }
+
+type scoreRepo struct{ Name, URL string }
 
 type scoreMark struct {
 	api.Checkpoint
@@ -130,6 +133,15 @@ func scoreX(t, now time.Time, span time.Duration) float64 {
 	return scoreWidth * min(1, max(0, float64(t.Sub(start))/float64(span)))
 }
 
+// Other hosts may be SSH aliases or serve no web page, so they get no URL.
+func repoURL(remote string) string {
+	switch host, _, _ := strings.Cut(remote, "/"); host {
+	case "github.com", "gitlab.com", "bitbucket.org":
+		return "https://" + remote
+	}
+	return ""
+}
+
 func scoreProject(p api.Project, newestFirst []api.Checkpoint, now time.Time, span time.Duration) scoreRow {
 	row := scoreRow{Project: p, Status: "no status"}
 	if p.Status != nil {
@@ -138,6 +150,9 @@ func scoreProject(p api.Project, newestFirst []api.Checkpoint, now time.Time, sp
 		if *p.Status != *p.ReportedStatus {
 			row.StatusDetail = fmt.Sprintf("Demoted from %s, no checkpoint since %s", *p.ReportedStatus, dateTime(*p.LastCheckpointAt))
 		}
+	}
+	for _, identity := range p.Identities {
+		row.Repos = append(row.Repos, scoreRepo{identity.Value, repoURL(identity.Value)})
 	}
 	start := now.Add(-span)
 	for _, cp := range slices.Backward(newestFirst) {
