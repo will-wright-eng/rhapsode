@@ -116,7 +116,7 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /v1/projects/{project}/merge", "", (*request).merge)
 	handle("GET /v1/resolve", "remote", (*request).resolve)
 	handle("POST /v1/checkpoints", "", (*request).record)
-	handle("GET /v1/checkpoints", "project machine agent source status since until limit cursor", (*request).history)
+	handle("GET /v1/checkpoints", "project machine agent source event since until limit cursor", (*request).history)
 	handle("GET /v1/stale", "quiet_days", (*request).stale)
 	return mux
 }

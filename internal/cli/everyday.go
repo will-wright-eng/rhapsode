@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path"
@@ -27,27 +28,29 @@ func (a *app) everyday(root *cobra.Command) {
 	})
 	cp := a.command(root, "checkpoint [project]", "Record how a project moved", one, a.checkpoint)
 	f := cp.Flags()
-	f.String("status", "", "active, paused, blocked, shipped or abandoned")
+	f.String("event", "", "What happened: "+strings.Join(api.Events, ", "))
+	f.String("status", "", "Replaced by --event")
+	f.MarkHidden("status")
 	f.String("summary", "", "One or two sentences about the change")
 	f.String("agent", "", "Agent name (defaults to RHAP_AGENT, then the detected agent)")
 	f.String("session", "", "Agent session id (detected in Claude Code and Codex)")
 	f.String("corrects", "", "Id of the checkpoint to replace")
 	f.String("at", "", "Occurrence time in RFC 3339")
-	f.Bool("inferred", false, "Record an inference without changing status")
-	cp.MarkFlagRequired("status")
+	f.Bool("inferred", false, "Record an inference without changing the project's status")
 	cp.MarkFlagRequired("summary")
 	find := a.command(root, "find [words...]", "Search projects", cobra.ArbitraryArgs, a.list)
 	find.Flags().String("kind", "", "Project kind")
+	find.Flags().String("status", "", "active, paused, blocked, shipped or abandoned")
 	find.Flags().StringArray("tag", nil, "Required key:value tag (repeatable)")
 	log := a.command(root, "log [project]", "Show checkpoint history", one, a.list)
 	log.Flags().Bool("all", false, "Show all projects")
 	log.Flags().String("agent", "", "Agent name")
+	log.Flags().String("event", "", "What happened, such as decided or shipped")
 	log.Flags().String("source", "", "reported or inferred")
 	log.Flags().String("since", "", "Inclusive date, timestamp or age such as 30d")
 	log.Flags().String("until", "", "Exclusive date, timestamp or age such as 30d")
 	for _, cmd := range []*cobra.Command{find, log} {
 		cmd.Flags().String("machine", "", "Machine name")
-		cmd.Flags().String("status", "", "Project status")
 		cmd.Flags().Int("limit", 50, "Maximum items per page")
 		cmd.Flags().String("cursor", "", "Continue from a previous page")
 	}
@@ -121,6 +124,13 @@ func chooseAgent(explicit string) string {
 
 func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 	defer a.warnRejected()
+	event, status := flagString(cmd, "event"), flagString(cmd, "status")
+	switch {
+	case status != "" && event == "":
+		fmt.Fprintln(a.errOut, "--status is replaced by --event, which says what happened:", strings.Join(api.Events, ", "))
+	case status != "" || !api.ValidEvent(event):
+		return nil, usage("Say what happened with --event: " + strings.Join(api.Events, ", "))
+	}
 	now := time.Now().UTC()
 	if cmd.Flags().Changed("at") {
 		t, err := time.Parse(time.RFC3339Nano, flagString(cmd, "at"))
@@ -155,7 +165,7 @@ func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 	}
 	e := api.Entry{
 		ID:         id.String(),
-		Status:     flagString(cmd, "status"),
+		Event:      event,
 		Summary:    flagString(cmd, "summary"),
 		Source:     "reported",
 		Agent:      agent,
@@ -168,7 +178,7 @@ func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 	}
 	e.Branch = optional(gitAt("", "symbolic-ref", "--short", "-q", "HEAD"))
 	e.Commit = optional(gitAt("", "rev-parse", "--verify", "HEAD"))
-	return a.flush(&api.RecordRequest{Entry: e, Project: sel}, false)
+	return a.flush(&api.RecordRequest{Entry: e, Status: status, Project: sel}, false)
 }
 
 func parseTime(raw string, now time.Time) (time.Time, error) {
@@ -190,7 +200,7 @@ func parseTime(raw string, now time.Time) (time.Time, error) {
 
 func (a *app) list(cmd *cobra.Command, args []string) (any, error) {
 	q := url.Values{}
-	for _, key := range []string{"kind", "agent", "source", "machine", "status", "limit", "cursor"} {
+	for _, key := range []string{"kind", "agent", "source", "machine", "status", "event", "limit", "cursor"} {
 		if f := cmd.Flags().Lookup(key); f != nil && f.Changed {
 			q.Set(key, f.Value.String())
 		}

@@ -104,7 +104,7 @@ exec "$dir/client" "$@"
 		return d
 	}
 	ticket := "QA-" + uuid.NewString()[:8]
-	rhap("checkpoint", "--status", "active", "--agent", "fixture", "--summary", "Started release testing under "+ticket+".")
+	rhap("checkpoint", "--event", "started", "--agent", "fixture", "--summary", "Started release testing under "+ticket+".")
 	projectID := details().Project.ID
 	steps := []struct {
 		tool, file, agent, status, update, keyword string
@@ -169,7 +169,7 @@ exec "$dir/client" "$@"
 		}
 		cp := d.Checkpoints[0]
 		if cp.Agent != step.agent || cp.Source != "reported" || cp.ProjectID != projectID ||
-			cp.Status != step.status || cp.Machine != "trial-host" ||
+			cp.Event != step.status || cp.Machine != "trial-host" ||
 			!strings.Contains(cp.Summary, next) || !strings.Contains(strings.ToLower(cp.Summary), step.keyword) {
 			t.Fatalf("unexpected checkpoint: %+v", cp)
 		}

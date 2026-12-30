@@ -4,11 +4,19 @@ Projects are tracked in Rhapsode through the `rhap` command.
   On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
 - A checkpoint says how the project moved, in terms its owner cares about. Commits and changed
   files are evidence of movement, not progress in themselves, and progress may involve neither.
-- Record a checkpoint when work starts, pauses, blocks, ships or changes direction. Before finishing,
-  also record any completed feature, fix or decision the owner would want to know about,
-  whether or not anything was committed. Run
-  `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
+- When one of these events happens, and before finishing if one happened along the way, record it
+  whether or not anything was committed:
+  - started: work began or resumed
+  - delivered: a feature, fix or stage is finished and work continues
+  - decided: a choice or change of direction affects what comes next, even if it was only made in conversation
+  - blocked: work can't continue without something, which the summary names
+  - paused: work stopped on purpose
+  - shipped: a release or the whole goal is out
+  - abandoned: work won't resume
+- Run `rhap checkpoint --agent <your name> --event <event> --summary "<one or two sentences>" --json`.
   For --agent, use claude-code in Claude Code, codex in Codex, or your own name otherwise.
-  Use active, paused, blocked, shipped or abandoned. For a change of direction,
-  use active and explain the change. A queued checkpoint needs no resubmission.
+  If several apply, use the one that most affects what the owner does next, or record two.
+  Rhapsode works out the project's status from its events. A queued checkpoint needs no resubmission.
+- Your own memory or notes don't replace a checkpoint, because the owner and other agents can't see them.
+- To see earlier decisions, run `rhap log --event decided --json`. Any other event works too.
 - Do not record routine commits or questions you only answered, and never include secrets.

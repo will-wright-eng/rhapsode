@@ -49,9 +49,6 @@ func (r *request) destination(sel api.Selector) (string, bool, error) {
 }
 
 func (r *request) validate(e api.Entry) error {
-	if !validStatus(e.Status) {
-		return invalid("status")
-	}
 	if e.Summary == "" || utf8.RuneCountInString(e.Summary) > 500 {
 		return invalid("summary")
 	}
@@ -125,6 +122,17 @@ func (r *request) record() (any, error) {
 		if body.ID != key {
 			return nil, invalid("id")
 		}
+		switch {
+		case body.Status == "":
+			if !api.ValidEvent(body.Event) {
+				return nil, invalid("event")
+			}
+		case body.Event != "" || !validStatus(body.Status):
+			return nil, invalid("status")
+		default:
+			// Agents with older instructions, and requests they queued offline, still send a status.
+			body.Event = body.Status
+		}
 		if source, ok := parsed["source"]; ok && source == nil {
 			return nil, invalid("source")
 		}
@@ -171,6 +179,7 @@ func (r *request) entries(where string, args []any, limit, offset int) ([]api.Ch
 	entries := []api.Checkpoint{}
 	for rows.Next() {
 		var cp api.Checkpoint
+		var legacy struct{ Status string }
 		var entry []byte
 		var recorded string
 		if err = rows.Scan(&entry, &cp.ProjectID, &cp.Machine, &recorded, &cp.CorrectedBy); err != nil {
@@ -178,6 +187,12 @@ func (r *request) entries(where string, args []any, limit, offset int) ([]api.Ch
 		}
 		if err = json.Unmarshal(entry, &cp.Entry); err != nil {
 			return nil, err
+		}
+		if cp.Event == "" {
+			if err = json.Unmarshal(entry, &legacy); err != nil {
+				return nil, err
+			}
+			cp.Event = legacy.Status
 		}
 		cp.RecordedAt, err = time.Parse(stamp, recorded)
 		if err != nil {

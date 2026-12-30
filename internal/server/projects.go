@@ -102,13 +102,13 @@ func (r *request) project(id string) (api.Project, error) {
 	var p api.Project
 	var data []byte
 	var created string
-	var latest, at *string
+	var latest, event, at *string
 	err := r.QueryRow(`SELECT p.id,p.slug,p.created,p.details,
- (SELECT max(occurred) FROM history_view WHERE live=p.id),h.entry->>'status',h.occurred
+ (SELECT max(occurred) FROM history_view WHERE live=p.id),coalesce(h.entry->>'event',h.entry->>'status'),h.occurred
  FROM projects p LEFT JOIN history_view h ON h.id=(
  SELECT id FROM history_view WHERE live=p.id AND corrected_by IS NULL AND entry->>'source'='reported'
- ORDER BY occurred DESC,recorded DESC,id DESC LIMIT 1)
- WHERE p.id=?`, id).Scan(&p.ID, &p.Slug, &created, &data, &latest, &p.ReportedStatus, &at)
+ ORDER BY coalesce(entry->>'event','')='decided',occurred DESC,recorded DESC,id DESC LIMIT 1)
+ WHERE p.id=?`, id).Scan(&p.ID, &p.Slug, &created, &data, &latest, &event, &at)
 	if err != nil {
 		return p, err
 	}
@@ -131,6 +131,11 @@ func (r *request) project(id string) (api.Project, error) {
 		if e != nil {
 			return p, e
 		}
+		reported := api.StatusAfter(*event)
+		if reported == "" {
+			reported = "active"
+		}
+		p.ReportedStatus = &reported
 		status, since := demote(*p.ReportedStatus, t, *p.LastCheckpointAt, r.now)
 		p.Status, p.StatusAt = &status, &since
 	}

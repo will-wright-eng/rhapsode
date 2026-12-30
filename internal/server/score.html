@@ -1,3 +1,4 @@
+{{define "shape"}}{{if eq . "decided"}}<path class="mark {{.}}" d="M0-8.5 8.5 0 0 8.5-8.5 0z"/>{{else}}<circle class="mark {{.}}" r="{{if eq . "started"}}5.5{{else if eq . "active"}}4{{else}}7{{end}}"/>{{end}}{{end -}}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -40,7 +41,7 @@ p { margin: 0; }
 @keyframes flash { from { background: color-mix(in srgb, var(--active) 25%, transparent); } }
 .flash { animation: flash 3s ease-out; }
 g[data-checkpoint] { cursor: pointer; }
-g[data-checkpoint]:hover circle:not(.hit) { stroke: var(--ink); }
+g[data-checkpoint]:hover .mark { stroke: var(--ink); }
 .legend svg, .state svg { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 section { margin-top: 20px; padding: 8px 20px; background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; }
 .heading, .row > summary { display: grid; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: center; }
@@ -50,8 +51,9 @@ section { margin-top: 20px; padding: 8px 20px; background: var(--surface); borde
 .state { flex: 0 0 92px; color: var(--muted); }
 svg.time { display: block; width: 100%; height: auto; }
 svg text { font-size: 12px; fill: var(--muted); }
-.active { fill: var(--active); } .shipped { fill: var(--shipped); } .paused { fill: var(--paused); } .blocked { fill: var(--blocked); } .abandoned { fill: var(--abandoned); }
-g[data-checkpoint] circle:not(.hit) { stroke: var(--surface); stroke-width: 2; }
+.active, .delivered, .decided { fill: var(--active); } .shipped { fill: var(--shipped); } .paused { fill: var(--paused); } .blocked { fill: var(--blocked); } .abandoned { fill: var(--abandoned); }
+.mark { stroke: var(--surface); stroke-width: 2; }
+.mark.started { fill: var(--surface); stroke: var(--active); stroke-width: 3; }
 .hit { fill: transparent; }
 .repos { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 4px 0 8px; overflow-wrap: anywhere; }
 .repos a { color: var(--active); }
@@ -77,11 +79,11 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 <select id="range" aria-label="Time range" autocomplete="off" hidden>
 {{$range := .Range.Name}}{{range .Ranges}}<option value="{{.Name}}"{{if eq .Name $range}} selected{{end}}>Last {{.Label}}</option>
 {{end}}</select>
-<input id="filter" type="search" placeholder="Filter projects" aria-label="Filter by name, kind or summary" autocomplete="off" hidden>
+<input id="filter" type="search" placeholder="Filter projects" aria-label="Filter by name, status, kind or summary" autocomplete="off" hidden>
 </div>
 </div>
 <ul class="legend">
-{{range .Statuses}}<li><button type="button" data-status="{{.}}" aria-pressed="true" disabled><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="{{.}}" cx="6" cy="6" r="5"/></svg>{{.}}</button></li>
+{{range .Events}}<li><button type="button" data-event="{{.}}" aria-pressed="true" disabled><svg viewBox="-9 -9 18 18" aria-hidden="true">{{template "shape" .}}</svg>{{.}}</button></li>
 {{end}}</ul>
 <main>
 <section>
@@ -89,16 +91,16 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 <span></span>
 <svg class="time" viewBox="-8 0 736 24" aria-hidden="true">{{range .Ticks}}<text x="{{.X}}" y="16" text-anchor="middle">{{.Label}}</text>{{end}}<text x="720" y="16" text-anchor="end">now</text></svg>
 </div>
-{{range .Rows}}<details class="row" id="{{.Project.ID}}" data-status="{{.Status}}" data-find="{{.Project.Name}} {{with .Project.Kind}}{{.}}{{end}} {{.Summary}}">
+{{range .Rows}}<details class="row" id="{{.Project.ID}}" data-status="{{.Status}}" data-find="{{.Project.Name}} {{.Status}} {{with .Project.Kind}}{{.}}{{end}} {{.Summary}}">
 <summary>
 <div class="project"><h2>{{.Project.Name}}</h2><span class="state" title="{{.StatusDetail}}">{{if .Project.Status}}<svg viewBox="0 0 12 12" aria-hidden="true"><circle class="{{.Status}}" cx="6" cy="6" r="5"/></svg>{{end}}{{.Status}}</span></div>
 <svg class="time" viewBox="-8 0 736 24" role="img" aria-label="{{len .Marks}} checkpoints for {{.Project.Name}}">
-{{range .Marks}}<g data-checkpoint="{{.ID}}"><title>{{.Date}} · {{.Source}} {{.Status}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" cx="{{.X}}" cy="12" r="12"/><circle class="{{.Status}}" cx="{{.X}}" cy="12" r="7"/></g>
+{{range .Marks}}<g data-checkpoint="{{.ID}}" data-event="{{.Event}}" transform="translate({{.X}} 12)"><title>{{.Date}} · {{.Source}} {{.Event}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" r="12"/>{{template "shape" .Event}}</g>
 {{end}}</svg>
 </summary>
 {{with .Repos}}<p class="repos">{{range .}}{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Name}}</a>{{else}}<span class="muted">{{.Name}}</span>{{end}}{{end}}</p>
-{{end}}{{if .Marks}}<div class="scroll"><table><tr><th>Date</th><th>Status</th><th>Source</th><th>Agent</th><th>Machine</th><th>Summary</th></tr>
-{{range .Marks}}<tr data-checkpoint="{{.ID}}"><td>{{.Date}}</td><td>{{.Status}}</td><td>{{.Source}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td>{{.Summary}}</td></tr>
+{{end}}{{if .Marks}}<div class="scroll"><table><tr><th>Date</th><th>Event</th><th>Source</th><th>Agent</th><th>Machine</th><th>Summary</th></tr>
+{{range .Marks}}<tr data-checkpoint="{{.ID}}"><td>{{.Date}}</td><td>{{.Event}}</td><td>{{.Source}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td>{{.Summary}}</td></tr>
 {{end}}</table></div>{{else}}{{with .Summary}}<p>{{.}}</p>{{end}}<p class="muted">Nothing recorded in this period. Run <code>rhap log {{.Project.Slug}}</code> for older history.</p>{{end}}
 </details>
 {{end}}{{else}}<p>No projects yet. Record one with <code>rhap checkpoint</code> or <code>rhap add</code>.</p>{{end}}
@@ -116,11 +118,14 @@ let lastHTML = "", shownRange = range.value, polling = false, timer;
 
 function applyFilter() {
   const words = filter.value.toLowerCase().split(" ").filter(Boolean);
-  const off = toggles.filter(b => b.ariaPressed === "false").map(b => b.dataset.status);
+  const off = toggles.filter(b => b.ariaPressed === "false").map(b => b.dataset.event);
   const rows = [...main.querySelectorAll(".row")];
   for (const row of rows) {
     const text = row.dataset.find.toLowerCase();
-    row.hidden = off.includes(row.dataset.status) || !words.every(w => text.includes(w));
+    row.hidden = !words.every(w => text.includes(w));
+  }
+  for (const mark of main.querySelectorAll("g[data-event]")) {
+    mark.toggleAttribute("hidden", off.includes(mark.dataset.event));
   }
   const none = rows.length > 0 && rows.every(row => row.hidden);
   main.hidden = none;

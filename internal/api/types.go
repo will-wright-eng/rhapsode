@@ -45,7 +45,7 @@ type Selector struct {
 
 type Entry struct {
 	ID         string    `json:"id"`
-	Status     string    `json:"status"`
+	Event      string    `json:"event,omitempty"`
 	Summary    string    `json:"summary"`
 	Source     string    `json:"source"`
 	Agent      string    `json:"agent"`
@@ -58,6 +58,7 @@ type Entry struct {
 
 type RecordRequest struct {
 	Entry
+	Status  string   `json:"status,omitempty"`
 	Project Selector `json:"project"`
 }
 

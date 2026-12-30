@@ -30,7 +30,7 @@ A checkpoint is a statement about the project, written by someone who understood
 - A project with many commits and no checkpoints is still demoted, as [ADR 0003](0003-demote-idle-projects.md) describes.
 - Evidence covers commits and changed files that aren't committed yet, judged by modification time. It misses deleted files, ignored files and work outside Git, which rely on the standing instruction.
 - The stop hook asks at most once an hour. Changed files appear early in most sessions, so asking once per session would use up the question before there was anything to say.
-- A checkpoint records the project's status and a summary, but not what kind of progress it was. That question is open.
+- Each checkpoint names one event, such as `delivered` or `decided`, and the project's status follows from its events.
 
 ## References
 

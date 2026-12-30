@@ -122,7 +122,7 @@ func (r *request) score() (any, error) {
 	err = scoreTemplate.Execute(&out, map[string]any{
 		"Machine": r.machine, "Now": r.now.Local().Format("Jan 2 2006, 15:04"), "Range": shown, "Ranges": scoreRanges,
 		"Rows": rows, "Ticks": ticks,
-		"Statuses": []string{"active", "shipped", "paused", "blocked", "abandoned"},
+		"Events": api.Events,
 	})
 	return document(out.Bytes()), err
 }
