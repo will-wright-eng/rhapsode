@@ -57,22 +57,22 @@ func (a *app) clientCommands(root *cobra.Command) {
 	})
 }
 
+type health struct {
+	Machine string    `json:"machine"`
+	Mode    string    `json:"mode"`
+	Version string    `json:"version"`
+	Time    time.Time `json:"time"`
+}
+
 func (a *app) doctor(_ *cobra.Command, _ []string) (any, error) {
 	defer a.warnRejected()
 	host, err := os.Hostname()
 	if err != nil {
 		return nil, err
 	}
-	var health struct {
-		Machine string    `json:"machine"`
-		Mode    string    `json:"mode"`
-		Version string    `json:"version"`
-		Time    time.Time `json:"time"`
-	}
-	if err = a.get("health", &health); err != nil {
-		return nil, err
-	}
-	offset := time.Since(health.Time)
+	var server health
+	serverErr := a.get("health", &server)
+	offset := time.Since(server.Time)
 	items, err := a.entries()
 	if err != nil {
 		return nil, err
@@ -80,6 +80,17 @@ func (a *app) doctor(_ *cobra.Command, _ []string) (any, error) {
 	counts := map[string]int{"waiting": 0, "rejected": 0}
 	for _, item := range items {
 		counts[item.State]++
+	}
+	report := map[string]any{"health": nil, "hostname": host, "hostname_matches": nil, "clock_offset_ms": nil, "clock_ok": nil, "queue": counts, "project": nil}
+	if serverErr != nil {
+		sel, err := a.selector(nil)
+		if err == nil && sel.ID != "" {
+			report["project"] = sel.ID
+		}
+		if err := a.print(report); err != nil {
+			return nil, err
+		}
+		return nil, serverErr
 	}
 	match, err := a.project(nil)
 	if err != nil {
@@ -89,5 +100,10 @@ func (a *app) doctor(_ *cobra.Command, _ []string) (any, error) {
 		}
 		match = p.Code
 	}
-	return map[string]any{"health": health, "hostname": host, "hostname_matches": host == health.Machine, "clock_offset_ms": offset.Milliseconds(), "clock_ok": offset.Abs() <= 5*time.Minute, "queue": counts, "project": match}, nil
+	report["health"] = server
+	report["hostname_matches"] = host == server.Machine
+	report["clock_offset_ms"] = offset.Milliseconds()
+	report["clock_ok"] = offset.Abs() <= 5*time.Minute
+	report["project"] = match
+	return report, nil
 }

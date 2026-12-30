@@ -116,15 +116,19 @@ func (a *app) command(parent *cobra.Command, use, desc string, args cobra.Positi
 			return local("internal", err.Error())
 		}
 		if result != nil {
-			if a.json {
-				return json.NewEncoder(a.out).Encode(result)
-			}
-			return render(a.out, result)
+			return a.print(result)
 		}
 		return nil
 	}}
 	parent.AddCommand(cmd)
 	return cmd
+}
+
+func (a *app) print(result any) error {
+	if a.json {
+		return json.NewEncoder(a.out).Encode(result)
+	}
+	return render(a.out, result)
 }
 
 func group(parent *cobra.Command, name, desc string) *cobra.Command {

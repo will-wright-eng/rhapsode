@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rhapsode score</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#ffffff, #191919);
+  --page: light-dark(#f9f9f9, #0b0b0b);
+  --ink: light-dark(#191919, #efefef);
+  --muted: light-dark(#666666, #9c9c9c);
+  --grid: light-dark(#e7e7e7, #303030);
+  --active: light-dark(#257de0, #338ced);
+  --shipped: light-dark(#00b894, #00a888);
+  --blocked: light-dark(#f47230, #e76624);
+  --abandoned: light-dark(#c2c2c2, #6b6b6b);
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; padding: 32px 24px; max-width: 1120px; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 0; }
+h3 { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 16px 0 8px; padding: 0; list-style: none; color: var(--muted); }
+.legend svg { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+section { margin-top: 20px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; }
+.heading, .row { display: grid; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: center; }
+.row { padding: 12px 0 8px; border-top: 1px solid var(--grid); }
+.row > details { grid-column: 1 / -1; margin-top: 4px; }
+.badge { padding: 0 6px; border: 1px solid var(--grid); border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: normal; }
+svg.time { display: block; width: 100%; height: auto; }
+svg text { font-size: 12px; fill: var(--muted); }
+.grid { stroke: var(--grid); stroke-width: 1; }
+.active { fill: var(--active); } .shipped { fill: var(--shipped); } .paused { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; } .blocked { fill: var(--blocked); } .abandoned { fill: var(--abandoned); }
+svg text.on { fill: #0b0b0b; stroke: none; } svg text.on.active { fill: #ffffff; } svg text.on.paused, svg text.on.abandoned { fill: var(--ink); }
+.reported { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.inferred { fill: var(--surface); stroke: var(--ink); stroke-width: 1.5; }
+.hit { fill: transparent; }
+summary { cursor: pointer; color: var(--muted); width: fit-content; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+th, td { padding: 4px 16px 4px 0; text-align: left; vertical-align: top; white-space: nowrap; }
+th { color: var(--muted); font-weight: normal; }
+td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  body { padding: 20px 12px; }
+  .heading, .row { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+  .heading svg, svg text.on { display: none; }
+}
+</style>
+</head>
+<body>
+<h1>Score</h1>
+<p class="muted">{{.Machine}} · last {{.Weeks}} weeks to {{.Now}}</p>
+<ul class="legend">
+{{range .Statuses}}<li><svg viewBox="0 0 12 12" aria-hidden="true"><rect class="{{.}}" x="1" y="1" width="10" height="10" rx="3"/></svg>{{.}}</li>
+{{end}}<li><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="reported" cx="6" cy="6" r="5"/></svg>reported checkpoint</li>
+<li><svg viewBox="0 0 12 12" aria-hidden="true"><circle class="inferred" cx="6" cy="6" r="4"/></svg>inferred checkpoint</li>
+</ul>
+{{if .Empty}}<section><p>No projects yet. Record one with <code>rhap checkpoint</code> or <code>rhap add</code>.</p></section>{{end}}
+{{$ticks := .Ticks}}
+{{range .Groups}}{{if .Rows}}<section>
+<div class="heading">
+<div><h2>{{.Title}} · {{len .Rows}}</h2><p class="muted">{{.Rule}}</p></div>
+<svg class="time" viewBox="-8 0 736 24" aria-hidden="true">{{range $ticks}}<text x="{{.X}}" y="18" text-anchor="middle">{{.Label}}</text>{{end}}<text x="720" y="18" text-anchor="end">now</text></svg>
+</div>
+{{range .Rows}}<div class="row">
+<div>
+<h3>{{.Project.Name}}{{if not .Project.Confirmed}} <span class="badge">unconfirmed</span>{{end}}</h3>
+<p>{{.Status}}{{with .Project.Kind}} <span class="muted">· {{.}}</span>{{end}}</p>
+{{with .Note}}<p class="muted">{{.}}</p>{{end}}
+</div>
+<svg class="time" viewBox="-8 0 736 44" role="img" aria-label="Status history for {{.Project.Name}}, currently {{.Status}}">
+{{range $ticks}}<line class="grid" x1="{{.X}}" x2="{{.X}}" y1="0" y2="44"/>{{end}}
+{{range .Segments}}<g><title>{{.Title}}</title><rect class="{{.Status}}" x="{{.X}}" y="4" width="{{.Width}}" height="20" rx="4"/>{{if .Labelled}}<text class="on {{.Status}}" x="{{.X}}" dx="8" y="18">{{.Status}}</text>{{end}}</g>
+{{end}}{{range .Marks}}<g><title>{{.Date}} · {{.Source}} {{.Status}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" cx="{{.X}}" cy="34" r="10"/><circle class="{{.Source}}" cx="{{.X}}" cy="34" r="{{if eq .Source "inferred"}}4{{else}}5{{end}}"/></g>
+{{end}}</svg>
+<details><summary>{{with .Summary}}{{.}}{{else}}No reported checkpoint{{end}}</summary>
+{{if .Marks}}<div class="scroll"><table><tr><th>Date</th><th>Status</th><th>Source</th><th>Agent</th><th>Machine</th><th>Summary</th></tr>
+{{range .Marks}}<tr><td>{{.Date}}</td><td>{{.Status}}</td><td>{{.Source}}</td><td>{{.Agent}}</td><td>{{.Machine}}</td><td>{{.Summary}}</td></tr>
+{{end}}</table></div>{{else}}<p class="muted">Nothing recorded in this period. Run <code>rhap log {{.Project.Slug}}</code> for older history.</p>{{end}}
+</details>
+</div>
+{{end}}</section>
+{{end}}{{end}}
+</body>
+</html>

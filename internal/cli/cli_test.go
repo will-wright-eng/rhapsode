@@ -316,3 +316,32 @@ func TestConcurrentFlushAfterLostResponse(t *testing.T) {
 		t.Fatal(history)
 	}
 }
+
+func TestDoctorOffline(t *testing.T) {
+	f := setup(t)
+	var p api.Project
+	f.run(0, &p, "add", "Notes")
+	doctor := func(code int, args ...string) (report struct {
+		Health  *struct{ Machine string }
+		Project string
+		Queue   struct{ Waiting, Rejected int }
+	}) {
+		t.Helper()
+		var out, stderr bytes.Buffer
+		if got := cli.Run(append([]string{"--json", "doctor"}, args...), &out, &stderr); got != code {
+			t.Fatalf("exit %d, expected %d, stderr %s", got, code, &stderr)
+		}
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+			t.Fatal(err, out.String())
+		}
+		return report
+	}
+	down := []string{"--server", "http://127.0.0.1:0"}
+	f.run(0, nil, append(down, "checkpoint", "--status", "active", "--summary", "Offline")...)
+	if r := doctor(5, down...); r.Health != nil || r.Queue.Waiting != 1 || r.Project != p.ID {
+		t.Fatal(r)
+	}
+	if r := doctor(0); r.Health == nil || r.Health.Machine != "test-host" || r.Queue.Waiting != 1 {
+		t.Fatal(r)
+	}
+}

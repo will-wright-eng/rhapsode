@@ -105,9 +105,17 @@ func printObject(w io.Writer, v object) {
 		fmt.Fprintln(w, v["instructions"])
 	case v["version"] != nil:
 		fmt.Fprintln(w, v["version"])
-	case v["health"] != nil:
-		fmt.Fprintln(w, "Server", nested(v, "health")["machine"], "· Local", v["hostname"], "· Clock offset", v["clock_offset_ms"], "ms")
-		fmt.Fprintln(w, "Project", v["project"])
+	case v["hostname"] != nil:
+		if v["health"] != nil {
+			fmt.Fprintln(w, "Server", nested(v, "health")["machine"], "· Local", v["hostname"], "· Clock offset", v["clock_offset_ms"], "ms")
+		} else {
+			fmt.Fprintln(w, "Server unavailable · Local", v["hostname"])
+		}
+		if v["project"] != nil {
+			fmt.Fprintln(w, "Project", v["project"])
+		} else {
+			fmt.Fprintln(w, "Project unknown until the server is available")
+		}
 		q := nested(v, "queue")
 		fmt.Fprintln(w, q["waiting"], "waiting,", q["rejected"], "rejected")
 	case v["config_path"] != nil:

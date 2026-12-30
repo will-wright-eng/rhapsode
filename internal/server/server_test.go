@@ -44,7 +44,9 @@ func (c client) send(method, path string, data any) *httptest.ResponseRecorder {
 		}
 	}
 	w := httptest.NewRecorder()
-	c.ServeHTTP(w, httptest.NewRequest(method, "/v1/"+path, &b))
+	r := httptest.NewRequest(method, "/v1/"+path, &b)
+	r.Host = "127.0.0.1:7337"
+	c.ServeHTTP(w, r)
 	return w
 }
 
@@ -293,5 +295,45 @@ func TestValidationAndHistoryFilters(t *testing.T) {
 	c.call("GET", "projects?limit=1&cursor="+*page.NextCursor, nil, 200, &page)
 	if page.NextCursor != nil || len(page.Items) != 1 || page.Items[0].Slug != "widget-2" {
 		t.Fatal(page)
+	}
+}
+
+func TestBrowserRequests(t *testing.T) {
+	c := open(t, ":memory:")
+	for _, tc := range []struct {
+		method, host, origin, site string
+		status                     int
+	}{
+		{"GET", "127.0.0.1:7337", "", "", 200},
+		{"GET", "localhost:7337", "", "", 200},
+		{"GET", "[::1]:7337", "", "", 200},
+		{"GET", "evil.example", "", "", 403},
+		{"GET", "127.0.0.1.evil.example:7337", "", "", 403},
+		{"GET", "", "", "", 403},
+		{"POST", "127.0.0.1:7337", "", "", 201},
+		{"POST", "127.0.0.1:7337", "http://127.0.0.1:7337", "", 201},
+		{"POST", "127.0.0.1:7337", "https://evil.example", "", 403},
+		{"POST", "127.0.0.1:7337", "null", "", 403},
+		{"POST", "127.0.0.1:7337", "", "cross-site", 403},
+		{"POST", "evil.example", "http://evil.example", "same-origin", 403},
+	} {
+		r := httptest.NewRequest(tc.method, "/v1/projects", strings.NewReader(`{"name":"Widget"}`))
+		r.Host = tc.host
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
+		if tc.site != "" {
+			r.Header.Set("Sec-Fetch-Site", tc.site)
+		}
+		w := httptest.NewRecorder()
+		c.ServeHTTP(w, r)
+		if w.Code != tc.status || tc.status == 403 && !strings.Contains(w.Body.String(), `"code":"forbidden"`) {
+			t.Errorf("%+v: got %d %s", tc, w.Code, w.Body)
+		}
+	}
+	var projects api.Page[api.Project]
+	c.call("GET", "projects", nil, 200, &projects)
+	if len(projects.Items) != 2 {
+		t.Fatal(projects)
 	}
 }

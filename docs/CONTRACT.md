@@ -2,7 +2,7 @@
 
 Status: v1 for the single-machine proof of concept, verified with Claude Code and Codex. The reasoning behind it is in [DESIGN.md](DESIGN.md).
 
-This covers the single-machine proof of concept and manual sweeps. Shared access, machine administration, permissions, recovery, score view, MCP and setup are deferred.
+This covers the single-machine proof of concept, manual sweeps and the score view. Shared access, machine administration, permissions, recovery, MCP and setup are deferred.
 
 ## Conventions
 
@@ -21,6 +21,8 @@ Only project search and checkpoint history are paged. Pass `next_cursor` back as
 ### Caller identity
 
 The server listens on `127.0.0.1:7337` by default and accepts only loopback bindings. It stamps the local hostname on each checkpoint at first receipt. This is a label. There is no machine header, authentication or permission check. “Owner only” marks commands agents should leave to the owner.
+
+Web pages are not trusted callers. Every request must name `localhost` or a loopback IP in `Host`, which defeats DNS rebinding. Writes that a browser marks as cross-origin through `Sec-Fetch-Site` or `Origin` are refused. Callers that send neither header are unaffected.
 
 ## Records
 
@@ -104,6 +106,7 @@ Errors use `application/problem+json` with `status`, `title`, `detail` and a sta
 | HTTP | `code` | Meaning |
 |---|---|---|
 | 400 | `malformed_request` | Not valid JSON, or an unknown query parameter |
+| 403 | `forbidden` | The `Host` is not loopback, or a browser sent a cross-origin write |
 | 404 | `not_found` | No such record |
 | 409 | `id_conflict` | This checkpoint id exists with different content |
 | 409 | `already_corrected` | The target already has a correction |
@@ -144,7 +147,7 @@ Errors use `application/problem+json` with `status`, `title`, `detail` and a sta
 | `GET /v1/checkpoints` | Read history, for one project or all |
 | `GET /v1/stale` | List projects that need attention |
 
-Any operation may also return `malformed_request` or `internal`. Project edits and reference writes may return `project_merged`.
+Any operation may also return `malformed_request`, `forbidden` or `internal`. Project edits and reference writes may return `project_merged`.
 
 ### `POST /v1/checkpoints`
 
@@ -286,6 +289,21 @@ Returns `items`, a list of names. Kinds are set in the server's configuration, s
 
 Returns `version`, `mode` (`local`), `machine` (local hostname) and `time`.
 
+## Score view
+
+`GET /` returns a read-only HTML page covering the last 84 days. It sits outside `/v1`, and its markup is not a stable interface. It takes no parameters, runs no scripts and loads nothing external.
+
+Each live project appears in exactly one group, using the first rule that applies:
+
+| Group | Rule |
+|---|---|
+| Moved | The reported status last changed less than 14 days ago. A first reported status counts as a change |
+| Quiet | The same rule as `quiet` in `GET /v1/stale`, with 14 days |
+| Active | Any other project whose status is `active` |
+| At rest | Everything else, including projects without a status |
+
+Changes compare consecutive uncorrected reported checkpoints, so repeating a status is not a move and correcting a mistaken one removes it. Inferred checkpoints are drawn with a hollow marker and never move a project. Each project expands to list its uncorrected checkpoints from the period.
+
 ## CLI commands
 
 ### Shared behaviour
@@ -381,7 +399,7 @@ A sweep creates no projects or checkpoints. The usual queue flush runs before th
 | `rhap instructions [sweep]` | Prints the everyday or sweep instruction | None |
 | `rhap version` | Prints the CLI version | None |
 
-For local commands, `--json` prints an object with the requested values, `items` for a list and `{}` for a successful change with no output. Doctor reports health, queue counts and project match. Instructions and version use `instructions` and `version` respectively.
+For local commands, `--json` prints an object with the requested values, `items` for a list and `{}` for a successful change with no output. Doctor reports health, queue counts and project match. If the server is unavailable it still prints the report on stdout, with null for whatever needs the server, prints the problem on stderr and exits 5 when unreachable. Instructions and version use `instructions` and `version` respectively.
 
 ### Offline queue
 
@@ -413,6 +431,9 @@ Nothing runs in the background, so a queued checkpoint waits until `rhap` is nex
 | 14 | Replaying a checkpoint after a merge returns 200 and the live project, without creating a second history entry |
 | 15 | A call with a different server URL leaves the original queue untouched |
 | 16 | The server refuses a non-loopback bind |
+| 17 | A request with a foreign `Host`, or a cross-origin browser write, returns `forbidden` and records nothing |
+| 18 | With the server stopped, `rhap doctor` reports queue counts and exits 5 |
+| 19 | A project appears in one score view group, and text from checkpoints is escaped |
 
 ## References
 

@@ -1,6 +1,6 @@
 # Rhapsode: component design
 
-Status: Single-machine proof of concept complete. Verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
+Status: Single-machine proof of concept, manual sweep and score view complete. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 
@@ -14,7 +14,7 @@ Every proof-of-concept operation, field and command is defined in [CONTRACT.md](
 | CLI (`rhap`) | Same machine | Inspect and record work | Core |
 | Custom instruction | Each agent | A few lines of text telling an agent to use `rhap` | Core |
 | Integration toolkit | Inside the CLI | Automates connecting agents | [Appendix](#appendix-integration-toolkit-and-deferred-features) |
-| Score view | API server | Read-only timeline page | Later |
+| Score view | API server | Read-only timeline page | Core |
 
 ### Boundaries
 
@@ -110,8 +110,8 @@ This needs an agent with shell access. Chat-only apps need the MCP mode in the a
 | Step | Done when |
 |---|---|
 | 5. Sweep | A second run with no new work adds nothing |
-| 6. Score view | Active, quiet and moved projects are visible at a glance |
-| 7. Integration toolkit | See the appendix |
+| 6. Score view | Active, quiet and moved projects are visible at a glance, as defined in the [contract](CONTRACT.md#score-view) |
+| 7. Integration toolkit | Deferred. See the appendix |
 
 ## Out of scope
 

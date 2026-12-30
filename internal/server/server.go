@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
@@ -54,10 +55,17 @@ type request struct {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	crossOrigin := http.NewCrossOriginProtection()
 	handle := func(pattern, params string, fn func(*request) (any, error)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			req := &request{Server: s, Request: r, status: 200}
-			result, err := req.run(params, fn)
+			var result any
+			var err error
+			if !loopbackHost(r.Host) || crossOrigin.Check(r) != nil {
+				err = problem(403, "forbidden", "Requests must be addressed to a loopback host and come from the same origin")
+			} else {
+				result, err = req.run(params, fn)
+			}
 			if err != nil {
 				var p *api.Problem
 				if !errors.As(err, &p) {
@@ -73,11 +81,18 @@ func (s *Server) Handler() http.Handler {
 				w.WriteHeader(204)
 				return
 			}
+			if html, ok := result.(document); ok {
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+				w.Write(html)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(req.status)
 			json.NewEncoder(w).Encode(result)
 		})
 	}
+	handle("GET /{$}", "", (*request).score)
 	handle("GET /v1/health", "", func(r *request) (any, error) {
 		return map[string]any{"version": "v1", "mode": "local", "machine": s.machine, "time": r.now}, nil
 	})
@@ -94,6 +109,12 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /v1/checkpoints", "project machine agent source status since until limit cursor", (*request).history)
 	handle("GET /v1/stale", "quiet_days", (*request).stale)
 	return mux
+}
+
+// A web page can reach a loopback server through DNS rebinding, which leaves its own hostname in Host.
+func loopbackHost(host string) bool {
+	u, err := url.Parse("http://" + host)
+	return err == nil && (strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()).IsLoopback())
 }
 
 func (r *request) run(params string, fn func(*request) (any, error)) (any, error) {

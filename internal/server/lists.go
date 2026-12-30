@@ -213,7 +213,7 @@ func (r *request) search() (any, error) {
 }
 
 func (r *request) stale() (any, error) {
-	days := 14
+	days := quietDays
 	if r.query.Has("quiet_days") {
 		n, err := strconv.Atoi(r.query.Get("quiet_days"))
 		if err != nil || n <= 0 {
@@ -237,7 +237,7 @@ func (r *request) stale() (any, error) {
 		if p.Status == nil {
 			continue
 		}
-		if *p.Status == "active" && int(r.now.Sub(*p.LastCheckpointAt)/(24*time.Hour)) >= days {
+		if isQuiet(p, r.now, days) {
 			items = append(items, api.Stale{Project: p, Reason: "quiet", Detail: fmt.Sprintf("No checkpoint for at least %d days", days)})
 		}
 		latest, err := r.entries("live=? AND corrected_by IS NULL", []any{id}, 1, 0)
