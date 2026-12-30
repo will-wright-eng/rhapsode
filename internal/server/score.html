@@ -46,7 +46,6 @@ section { margin-top: 20px; padding: 16px 20px; background: var(--surface); bord
 .heading, .row { display: grid; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: center; }
 .row { padding: 12px 0 8px; border-top: 1px solid var(--grid); }
 .row > details { grid-column: 1 / -1; margin-top: 4px; }
-.badge { padding: 0 6px; border: 1px solid var(--grid); border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: normal; }
 svg.time { display: block; width: 100%; height: auto; }
 svg text { font-size: 12px; fill: var(--muted); }
 .grid { stroke: var(--grid); stroke-width: 1; }
@@ -96,7 +95,7 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 </div>
 {{range .Rows}}<div class="row" id="{{.Project.ID}}" data-status="{{.Status}}" data-find="{{.Project.Name}} {{with .Project.Kind}}{{.}}{{end}} {{.Summary}}">
 <div>
-<h3>{{.Project.Name}}{{if not .Project.Confirmed}} <span class="badge">unconfirmed</span>{{end}}</h3>
+<h3>{{.Project.Name}}</h3>
 <p>{{.Status}}{{with .Project.Kind}} <span class="muted">· {{.}}</span>{{end}}</p>
 {{with .Note}}<p class="muted">{{.}}</p>{{end}}
 </div>

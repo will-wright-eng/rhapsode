@@ -104,12 +104,12 @@ func (r *request) project(id string) (api.Project, error) {
 	var data []byte
 	var created string
 	var latest, at *string
-	err := r.QueryRow(`SELECT p.id,p.slug,p.confirmed,p.created,p.details,
+	err := r.QueryRow(`SELECT p.id,p.slug,p.created,p.details,
  (SELECT max(occurred) FROM history_view WHERE live=p.id),h.entry->>'status',h.occurred
  FROM projects p LEFT JOIN history_view h ON h.id=(
  SELECT id FROM history_view WHERE live=p.id AND corrected_by IS NULL AND entry->>'source'='reported'
  ORDER BY occurred DESC,recorded DESC,id DESC LIMIT 1)
- WHERE p.id=?`, id).Scan(&p.ID, &p.Slug, &p.Confirmed, &created, &data, &latest, &p.Status, &at)
+ WHERE p.id=?`, id).Scan(&p.ID, &p.Slug, &created, &data, &latest, &p.Status, &at)
 	if err != nil {
 		return p, err
 	}
@@ -199,14 +199,14 @@ func (r *request) save(p api.Project) (api.Project, error) {
 		}
 		p.Slug = base + "-" + strconv.Itoa(i)
 	}
-	_, err = r.Exec(`INSERT INTO projects(id,live,slug,confirmed,created,details) VALUES(?,?,?,?,?,?)
- ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,confirmed=excluded.confirmed,details=excluded.details`,
-		p.ID, p.ID, p.Slug, p.Confirmed, p.CreatedAt.Format(stamp), string(data))
+	_, err = r.Exec(`INSERT INTO projects(id,live,slug,created,details) VALUES(?,?,?,?,?)
+ ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,details=excluded.details`,
+		p.ID, p.ID, p.Slug, p.CreatedAt.Format(stamp), string(data))
 	return p, err
 }
 
 func (r *request) create() (any, error) {
-	p := api.Project{Confirmed: true}
+	var p api.Project
 	if err := r.decode(&p.ProjectInput); err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func (r *request) edit() (any, error) {
 	}
 	var add, remove []string
 	var identities []api.Identity
-	targets := map[string]any{"name": &p.Name, "slug": &p.Slug, "description": &p.Description, "kind": &p.Kind, "confirmed": &p.Confirmed, "add_tags": &add, "remove_tags": &remove, "add_identities": &identities}
+	targets := map[string]any{"name": &p.Name, "slug": &p.Slug, "description": &p.Description, "kind": &p.Kind, "add_tags": &add, "remove_tags": &remove, "add_identities": &identities}
 	for k, v := range fields {
 		dst, ok := targets[k]
 		if !ok || k != "kind" && string(v) == "null" || json.Unmarshal(v, dst) != nil {

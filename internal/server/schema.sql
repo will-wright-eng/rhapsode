@@ -2,7 +2,6 @@ CREATE TABLE IF NOT EXISTS projects (
  id TEXT PRIMARY KEY,
  slug TEXT UNIQUE NOT NULL,
  live TEXT NOT NULL REFERENCES projects(id),
- confirmed INTEGER NOT NULL,
  created TEXT NOT NULL,
  details TEXT NOT NULL
 );

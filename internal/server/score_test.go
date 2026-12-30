@@ -72,7 +72,7 @@ func TestScoreGroups(t *testing.T) {
 		"watched": "Active", "reverted": "Active", "finished": "At rest", "hint": "At rest",
 	} {
 		for title, section := range groups {
-			if got := strings.Contains(section, "<h3>"+name+" "); got != (title == want) {
+			if got := strings.Contains(section, "<h3>"+name+"<"); got != (title == want) {
 				t.Errorf("%s in %s: %v", name, title, got)
 			}
 		}

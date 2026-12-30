@@ -84,7 +84,7 @@ func TestReplayAndCorrections(t *testing.T) {
 	c := open(t, ":memory:")
 	req := checkpoint("git@github.com:Acme/Widget.git")
 	first := c.record(req, 201)
-	if !first.ProjectCreated || first.Project.Confirmed || first.Checkpoint.Machine != "mac" {
+	if !first.ProjectCreated || first.Checkpoint.Machine != "mac" {
 		t.Fatal(first)
 	}
 	var p api.Problem
@@ -109,7 +109,7 @@ func TestReplayAndCorrections(t *testing.T) {
 	}
 	var stale struct{ Items []api.Stale }
 	c.call("GET", "stale", nil, 200, &stale)
-	if len(stale.Items) != 3 || !slices.ContainsFunc(stale.Items, func(s api.Stale) bool { return s.Reason == "mismatch" }) {
+	if len(stale.Items) != 2 || !slices.ContainsFunc(stale.Items, func(s api.Stale) bool { return s.Reason == "mismatch" }) {
 		t.Fatal(stale)
 	}
 	fix := checkpoint("github.com/acme/widget")
@@ -239,7 +239,7 @@ func TestProjectOperations(t *testing.T) {
 	c.call("POST", "projects", `{"name":"Hi There!","kind":"app","tags":["lang:go"]}`, 201, nil)
 	c.call("PATCH", "projects/hi-there", `{"kind":null,"remove_tags":["lang:go"],"add_tags":["lang:go","lang:sql"],"add_identities":[{"type":"remote","value":"git@EXAMPLE.org:Org/Test.git"}]}`, 200, nil)
 	var projects api.Page[api.Project]
-	c.call("GET", "projects?q=HI+org&tag=lang:sql&tag=lang:go&confirmed=true", nil, 200, &projects)
+	c.call("GET", "projects?q=HI+org&tag=lang:sql&tag=lang:go", nil, 200, &projects)
 	if len(projects.Items) != 1 || projects.Items[0].Kind != nil {
 		t.Fatal(projects)
 	}

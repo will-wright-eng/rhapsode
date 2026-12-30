@@ -22,13 +22,6 @@ func (a *app) projects(root *cobra.Command) {
 	edit.Flags().StringArray("tag", nil, "Add a key:value tag")
 	edit.Flags().StringArray("untag", nil, "Remove a key:value tag")
 	edit.Flags().StringArray("add-remote", nil, "Attach a Git remote")
-	a.owner(a.command(root, "confirm [project]", "Accept a project", one, func(_ *cobra.Command, args []string) (any, error) {
-		key, err := a.project(args)
-		if err != nil {
-			return nil, err
-		}
-		return a.request("PATCH", projectPath(key), map[string]bool{"confirmed": true})
-	}))
 	merge := a.command(root, "merge <project>", "Permanently merge projects", required, func(cmd *cobra.Command, args []string) (any, error) {
 		return a.request("POST", projectPath(args[0])+"/merge", map[string]string{"into": flagString(cmd, "into")})
 	})

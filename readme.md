@@ -42,7 +42,7 @@ In another terminal at the repository root, run
 ./rhap log --since 7d
 ```
 
-The first checkpoint for an unfamiliar Git remote creates an unconfirmed project. For a folder without a remote, run `rhap add "Project name"` first. This links the folder in your local configuration. Use `rhap config show` to locate the configuration and queue.
+The first checkpoint for an unfamiliar Git remote creates a project. For a folder without a remote, run `rhap add "Project name"` first. This links the folder in your local configuration. Use `rhap config show` to locate the configuration and queue.
 
 If the server is offline, a checkpoint with a remote, local link or project ID is saved for the next server call. A slug needs an online lookup first. Use `rhap queue list` to inspect waiting and rejected entries and `rhap queue flush` to retry delivery. Each server URL has its own pending deliveries.
 

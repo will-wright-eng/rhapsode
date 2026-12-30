@@ -39,8 +39,24 @@ func Open(path, machine string, kinds []string) (*Server, error) {
 		db.Close()
 		return nil, err
 	}
+	if err = dropConfirmed(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &Server{db, machine, kinds}, nil
 }
+
+// Ledgers created before confirmation was removed have a NOT NULL column that would reject new projects.
+func dropConfirmed(db *sql.DB) error {
+	var found bool
+	err := db.QueryRow("SELECT EXISTS(SELECT 1 FROM pragma_table_info('projects') WHERE name='confirmed')").Scan(&found)
+	if err != nil || !found {
+		return err
+	}
+	_, err = db.Exec("ALTER TABLE projects DROP COLUMN confirmed")
+	return err
+}
+
 func (s *Server) Close() error { return s.db.Close() }
 
 type request struct {
@@ -98,7 +114,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	handle("GET /v1/kinds", "", func(r *request) (any, error) { return map[string]any{"items": s.kinds}, nil })
 	handle("POST /v1/projects", "", (*request).create)
-	handle("GET /v1/projects", "q kind status tag machine confirmed limit cursor", (*request).search)
+	handle("GET /v1/projects", "q kind status tag machine limit cursor", (*request).search)
 	handle("GET /v1/projects/{project}", "", (*request).details)
 	handle("PATCH /v1/projects/{project}", "", (*request).edit)
 	handle("POST /v1/projects/{project}/merge", "", (*request).merge)

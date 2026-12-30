@@ -144,9 +144,6 @@ func (r *request) matches(project api.Project) bool {
 	if q.Has("status") && (project.Status == nil || *project.Status != q.Get("status")) {
 		return false
 	}
-	if q.Has("confirmed") && strconv.FormatBool(project.Confirmed) != q.Get("confirmed") {
-		return false
-	}
 	for _, tag := range q["tag"] {
 		if !slices.Contains(project.Tags, tag) {
 			return false
@@ -172,9 +169,6 @@ func (r *request) search() (any, error) {
 		return nil, err
 	}
 	q := r.query
-	if q.Has("confirmed") && q.Get("confirmed") != "true" && q.Get("confirmed") != "false" {
-		return nil, invalid("confirmed")
-	}
 	if q.Has("status") && !validStatus(q.Get("status")) {
 		return nil, invalid("status")
 	}
@@ -230,9 +224,6 @@ func (r *request) stale() (any, error) {
 		p, err := r.project(id)
 		if err != nil {
 			return nil, err
-		}
-		if !p.Confirmed {
-			items = append(items, api.Stale{Project: p, Reason: "unconfirmed", Detail: "Waiting for owner confirmation"})
 		}
 		if p.Status == nil {
 			continue

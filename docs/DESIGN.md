@@ -31,14 +31,14 @@ Every proof-of-concept operation, field and command was defined in an API and CL
 
 | Record | Fields |
 |---|---|
-| Project | id, slug, name, one-line description, kind, tags, Git remotes, confirmation and derived status |
+| Project | id, slug, name, one-line description, kind, tags, Git remotes and derived status |
 | Checkpoint | id, project, status, summary, machine, agent, source, optional session, branch, commit, correction, time |
 | Reference | id, project, type, URI, label |
 
 - Checkpoints are append-only. Clients generate the id, so a retried update is recorded once.
 - `source` is `reported` (by the agent that did the work) or `inferred` (from observed evidence, including a manual sweep). Current status is the latest uncorrected reported checkpoint. An inferred one only flags a possible mismatch.
 - A normalised Git remote is the only automatic match. One repository maps to one project. Without a remote, use an explicit project or link the repository root or a non-Git folder. Owners can attach a remote later.
-- A checkpoint from an unfamiliar remote creates an unconfirmed project. Different remotes stay separate until explicitly joined. Merges are permanent. Old ids and slugs still work for reads and checkpoints.
+- A checkpoint from an unfamiliar remote creates a project. Different remotes stay separate until explicitly joined. Merges are permanent. Old ids and slugs still work for reads and checkpoints.
 - Kinds start with `app`, `tool`, `infrastructure`, `research`, `content` and `experiment`. The owner configures the list. Agents may add free-form `key:value` tags.
 
 ## CLI

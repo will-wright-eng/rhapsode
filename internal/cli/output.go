@@ -89,11 +89,7 @@ func printObject(w io.Writer, v object) {
 		if status == nil {
 			status = "no status"
 		}
-		fmt.Fprint(w, v["slug"], " · ", status, " · ", v["name"])
-		if v["confirmed"] == false {
-			fmt.Fprint(w, " (unconfirmed)")
-		}
-		fmt.Fprintln(w)
+		fmt.Fprint(w, v["slug"], " · ", status, " · ", v["name"], "\n")
 	case v["summary"] != nil:
 		fmt.Fprintln(w, v["occurred_at"], v["agent"], v["source"], v["status"], v["summary"], v["id"])
 		if v["corrected_by"] != nil {

@@ -39,7 +39,6 @@ func (a *app) everyday(root *cobra.Command) {
 	find := a.command(root, "find [words...]", "Search projects", cobra.ArbitraryArgs, a.list)
 	find.Flags().String("kind", "", "Project kind")
 	find.Flags().StringArray("tag", nil, "Required key:value tag (repeatable)")
-	find.Flags().Bool("unconfirmed", false, "Only unconfirmed projects")
 	log := a.command(root, "log [project]", "Show checkpoint history", one, a.list)
 	log.Flags().Bool("all", false, "Show all projects")
 	log.Flags().String("agent", "", "Agent name")
@@ -200,9 +199,6 @@ func (a *app) list(cmd *cobra.Command, args []string) (any, error) {
 	if cmd.Name() == "find" {
 		if len(args) > 0 {
 			q.Set("q", strings.Join(args, " "))
-		}
-		if flagBool(cmd, "unconfirmed") {
-			q.Set("confirmed", "false")
 		}
 		q["tag"], _ = cmd.Flags().GetStringArray("tag")
 	} else {

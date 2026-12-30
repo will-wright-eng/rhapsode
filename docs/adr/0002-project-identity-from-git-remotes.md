@@ -10,7 +10,7 @@ An exact match on the normalised Git remote is the only automatic way to find a 
 
 - **Remotes are normalised to `host/path`**, so SSH and HTTPS URLs for one repository match. The CLI does this before sending, which keeps credentials in a URL on the machine. The server does it again.
 - **A remote belongs to at most one live project.** A project can have several remotes.
-- **A checkpoint from an unknown remote creates an unconfirmed project.** Reads never create one.
+- **A checkpoint from an unknown remote creates a project.** It needs no approval. Reads never create one.
 - **Work without a usable remote needs an explicit project**, given as an argument or through a local link.
 - **Joining projects is explicit and permanent.** Someone adds a remote to a project or merges two projects. After a merge, the old ids and slugs lead to the surviving project for reads and new checkpoints, and other writes through them are refused.
 

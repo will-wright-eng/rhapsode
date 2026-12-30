@@ -30,7 +30,6 @@ type Project struct {
 	ProjectInput
 	ID               string     `json:"id"`
 	Slug             string     `json:"slug"`
-	Confirmed        bool       `json:"confirmed"`
 	Status           *string    `json:"status"`
 	StatusAt         *time.Time `json:"status_at"`
 	LastCheckpointAt *time.Time `json:"last_checkpoint_at"`
