@@ -221,7 +221,10 @@ func TestLocalErrors(t *testing.T) {
 	if strings.TrimSpace(f.run(0, nil, "queue", "list")) != `{"items":[]}` {
 		t.Fatal("queued slug")
 	}
-	f.run(0, nil, "version")
+	var version struct{ Version string }
+	if f.run(0, &version, "version"); version.Version != cli.Version {
+		t.Fatal(version)
+	}
 	f.run(0, nil, "instructions")
 }
 

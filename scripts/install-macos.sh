@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 label=dev.rhapsode.server
 plist="$HOME/Library/LaunchAgents/$label.plist"
-data="$PWD/.rhapsode"
+data="${XDG_CONFIG_HOME:-$HOME/.config}/rhapsode"
 log="$data/rhapsode.log"
 bin=$(go env GOBIN)
 bin=${bin:-$(go env GOPATH)/bin}
@@ -12,6 +12,12 @@ bin=${bin:-$(go env GOPATH)/bin}
 go install ./cmd/rhap ./cmd/rhapsode-server
 mkdir -p "$data" "$(dirname "$plist")"
 chmod 700 "$data"
+
+domain="gui/$(id -u)"
+if launchctl print "$domain/$label" >/dev/null 2>&1; then
+  launchctl bootout "$domain/$label"
+  while launchctl print "$domain/$label" >/dev/null 2>&1; do sleep 0.2; done
+fi
 
 plutil -create xml1 "$plist"
 plutil -insert Label -string "$label" "$plist"
@@ -24,11 +30,6 @@ plutil -insert KeepAlive -bool true "$plist"
 plutil -insert StandardOutPath -string "$log" "$plist"
 plutil -insert StandardErrorPath -string "$log" "$plist"
 
-domain="gui/$(id -u)"
-if launchctl print "$domain/$label" >/dev/null 2>&1; then
-  launchctl bootout "$domain/$label"
-  while launchctl print "$domain/$label" >/dev/null 2>&1; do sleep 0.2; done
-fi
 launchctl bootstrap "$domain" "$plist"
 
 for _ in $(seq 50); do

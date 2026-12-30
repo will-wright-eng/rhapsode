@@ -11,7 +11,7 @@ make build
 go run ./cmd/rhapsode-server
 ```
 
-The server listens on `127.0.0.1:7337` and creates `rhapsode.db` in the current directory. Use `-db` to choose a persistent path, `-listen` to change the loopback address, or `-kinds` to set a comma-separated list of project kinds.
+The server listens on `127.0.0.1:7337` and keeps its ledger in `~/.config/rhapsode/rhapsode.db`. Use `-db` to choose another path, such as a scratch ledger during development, `-listen` to change the loopback address, or `-kinds` to set a comma-separated list of project kinds.
 
 The server has no authentication. Any local program can write to the ledger. Requests from other websites are refused. Keep secrets out of checkpoints, which remain in history even after correction.
 
@@ -21,11 +21,25 @@ The server has no authentication. Any local program can write to the ledger. Req
 make install
 ```
 
-This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. The ledger is `.rhapsode/rhapsode.db` and the log is `.rhapsode/rhapsode.log`, both inside this checkout and ignored by Git. `git clean -fdx` or deleting the checkout deletes the ledger. If you move the checkout, run `make install` again from its new location. Run it again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
+This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. Run it again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
 
 ```sh
 make uninstall
 ```
+
+### Files
+
+Everything lives in `~/.config/rhapsode`, or `$XDG_CONFIG_HOME/rhapsode` when that is set:
+
+| Path | Contents |
+|---|---|
+| `rhapsode.db` | The ledger |
+| `rhapsode.log` | Server log from `make install` |
+| `config.json` | Server URL and linked folders |
+| `queue/` | Checkpoints waiting for the server |
+| `sessions/` | When each agent session was last asked about progress |
+
+If you keep `~/.config` in a dotfiles repository, ignore this folder.
 
 ## See the score
 
@@ -115,6 +129,8 @@ Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it 
 make check
 ```
 
+CI runs the same command on Linux and macOS for every pull request, and [zizmor](https://docs.zizmor.sh) audits the workflows.
+
 ### Live agent handoff
 
 The live test requires signed-in `claude` and `codex` CLIs on PATH. It uses both accounts' model usage and sends synthetic project updates to the agents. It runs only when explicitly enabled.
@@ -124,6 +140,16 @@ make test-live
 ```
 
 The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Codex runs in its default sandbox with the shipped rule, so the test fails if the rule stops working. Shell startup files are skipped for Codex so that it runs the test's copy of `rhap`, not an installed one. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
+
+## Release
+
+Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). After CI passes on `main`, release-please opens or updates a release pull request with the next version and changelog. Merge it to create the tag and GitHub release. Before 1.0.0, breaking changes raise the minor version.
+
+The repository setting **Allow GitHub Actions to create and approve pull requests** must be on. GitHub doesn't start CI for pull requests opened with the workflow's own token, so the release pull request shows no checks. CI runs again when it is merged, before the release is created.
+
+## License
+
+[GPL-3.0-or-later](LICENSE)
 
 ## References
 
