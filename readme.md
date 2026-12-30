@@ -21,7 +21,7 @@ The server has no authentication. Any local program can write to the ledger. Req
 make install
 ```
 
-This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. If an earlier install kept its ledger in a checkout, the first run copies it to the new location and leaves the original in place. Run it again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
+This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. Run it again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
 
 ```sh
 make uninstall
