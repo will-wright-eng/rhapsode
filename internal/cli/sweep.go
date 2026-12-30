@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -19,14 +20,15 @@ import (
 var sweepInstructions string
 
 type observation struct {
-	Path       string  `json:"path"`
-	Branch     *string `json:"branch"`
-	Commit     string  `json:"commit"`
-	ProjectID  string  `json:"project_id,omitempty"`
-	Slug       string  `json:"slug,omitempty"`
-	Status     *string `json:"status"`
-	LastCommit *string `json:"last_commit"`
-	Reason     string  `json:"reason"`
+	Path       string    `json:"path"`
+	Branch     *string   `json:"branch"`
+	Commit     string    `json:"commit"`
+	ProjectID  string    `json:"project_id,omitempty"`
+	Slug       string    `json:"slug,omitempty"`
+	Status     *string   `json:"status"`
+	LastCommit *string   `json:"last_commit"`
+	Reason     string    `json:"reason"`
+	Evidence   *evidence `json:"evidence,omitempty"`
 }
 
 func (a *app) sweep(cmd *cobra.Command, paths []string) (any, error) {
@@ -74,7 +76,7 @@ func (a *app) sweep(cmd *cobra.Command, paths []string) (any, error) {
 		}
 		if item.ProjectID != "" {
 			key := [2]string{item.ProjectID, head}
-			if commits[key] {
+			if commits[key] && item.Evidence.ChangedFileCount == 0 {
 				continue
 			}
 			commits[key] = true
@@ -112,20 +114,29 @@ func (a *app) compare(repo *repository, item *observation) error {
 	item.Slug = project.Slug
 	item.Status = project.Status
 	q := url.Values{"project": {project.ID}, "limit": {"200"}}
-	for {
+	var latest *api.Checkpoint
+	recorded := false
+	for !recorded {
 		var page api.Page[api.Checkpoint]
 		if err := a.get("checkpoints?"+q.Encode(), &page); err != nil {
 			return err
 		}
 		for _, cp := range page.Items {
-			if cp.CorrectedBy != nil || cp.Commit == nil {
+			if cp.CorrectedBy != nil {
 				continue
 			}
-			if *cp.Commit == item.Commit {
-				return nil
+			if latest == nil {
+				latest = &cp
+			}
+			if cp.Commit == nil {
+				continue
 			}
 			if item.LastCommit == nil {
 				item.LastCommit = cp.Commit
+			}
+			if *cp.Commit == item.Commit {
+				recorded = true
+				break
 			}
 		}
 		if page.NextCursor == nil {
@@ -133,6 +144,21 @@ func (a *app) compare(repo *repository, item *observation) error {
 		}
 		q.Set("cursor", *page.NextCursor)
 	}
-	item.Reason = "unrecorded_commit"
+	var since time.Time
+	if latest != nil {
+		since = latest.OccurredAt
+	}
+	var revisions []string
+	if !recorded {
+		revisions = after("")
+		if item.LastCommit != nil {
+			revisions = after(*item.LastCommit)
+		}
+	}
+	activity := gatherEvidence(item.Path, since, revisions...)
+	if recorded && activity.ChangedFileCount == 0 {
+		return nil
+	}
+	item.Reason, item.Evidence = "new_activity", &activity
 	return nil
 }

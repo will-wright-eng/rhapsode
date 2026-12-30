@@ -8,8 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/will-wright-eng/rhapsode/internal/api"
 	"github.com/will-wright-eng/rhapsode/internal/cli"
@@ -20,6 +22,10 @@ type findings struct {
 		ProjectID                                  string `json:"project_id"`
 		LastCommit                                 string `json:"last_commit"`
 		Commit, Status, Branch, Path, Reason, Slug string
+		Evidence                                   struct {
+			CommitCount  int      `json:"commit_count"`
+			ChangedFiles []string `json:"changed_files"`
+		}
 	}
 }
 
@@ -61,7 +67,7 @@ func TestSweepRepeat(t *testing.T) {
 		t.Fatal(report)
 	}
 	item := report.Items[0]
-	if item.Commit != second || item.LastCommit != first || item.ProjectID != p.ID || item.Status != "active" || item.Branch != "main" || item.Reason != "unrecorded_commit" {
+	if item.Commit != second || item.LastCommit != first || item.ProjectID != p.ID || item.Status != "active" || item.Branch != "main" || item.Reason != "new_activity" {
 		t.Fatal(item)
 	}
 	var out bytes.Buffer
@@ -93,6 +99,35 @@ func TestSweepRepeat(t *testing.T) {
 	f.run(0, nil, "checkpoint", "--inferred", "--status", "paused", "--summary", "Paused")
 	f.run(5, nil, "sweep")
 	f.offline.Store(false)
+	f.run(0, &report, "sweep")
+	if len(report.Items) != 0 {
+		t.Fatal(report)
+	}
+}
+
+func TestSweepReportsChangedFiles(t *testing.T) {
+	f := setup(t)
+	commit := repo(t)
+	commit()
+	write(t, "old.txt", time.Hour)
+	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
+	var report findings
+	f.run(0, &report, "sweep")
+	if len(report.Items) != 0 {
+		t.Fatal(report)
+	}
+	write(t, "new.txt", 0)
+	f.run(0, &report, "sweep")
+	if len(report.Items) != 1 || report.Items[0].Reason != "new_activity" {
+		t.Fatal(report)
+	}
+	if e := report.Items[0].Evidence; !slices.Equal(e.ChangedFiles, []string{"new.txt"}) || e.CommitCount != 0 {
+		t.Fatal(e)
+	}
+	if got := f.run(0, nil, "context"); !strings.Contains(got, "latest checkpoint (1 changed file not yet committed)") {
+		t.Fatal(got)
+	}
+	f.run(0, nil, "checkpoint", "--inferred", "--status", "active", "--summary", "Reviewed")
 	f.run(0, &report, "sweep")
 	if len(report.Items) != 0 {
 		t.Fatal(report)

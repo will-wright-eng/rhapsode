@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -49,29 +48,32 @@ func (a *app) contextText() string {
 	}
 	text := describe(d)
 	if !a.deliveryStopped {
-		if count := unrecordedCount(d.Checkpoints); count > 0 {
-			text += "\nThis checkout has " + commits(count) + "."
+		if activity := activitySince(d.Checkpoints); !activity.empty() {
+			text += "\nThere has been activity in this checkout since the latest checkpoint (" + activity.counts() + "), so the status above may be out of date."
 		}
 	}
 	return text
 }
 
-func unrecordedCount(newestFirst []api.Checkpoint) int {
+func activitySince(newestFirst []api.Checkpoint) evidence {
+	var since time.Time
+	var revisions []string
 	for _, cp := range newestFirst {
-		if cp.CorrectedBy != nil || cp.Commit == nil {
+		if cp.CorrectedBy != nil {
 			continue
 		}
-		count, _ := strconv.Atoi(gitAt("", "rev-list", "--count", "HEAD", "^"+*cp.Commit))
-		return count
+		if since.IsZero() {
+			since = cp.OccurredAt
+		}
+		if cp.Commit != nil {
+			revisions = after(*cp.Commit)
+			break
+		}
 	}
-	return 0
-}
-
-func commits(count int) string {
-	if count == 1 {
-		return "1 commit that the latest checkpoint does not cover"
+	if since.IsZero() {
+		return evidence{}
 	}
-	return fmt.Sprintf("%d commits that the latest checkpoint does not cover", count)
+	return gatherEvidence("", since, revisions...)
 }
 
 func describe(d api.Details) string {

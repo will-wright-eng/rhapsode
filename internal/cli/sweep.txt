@@ -1,7 +1,7 @@
 Run `rhap sweep --json` in the requested checkout, or pass the requested repository paths to sweep together.
-- Review unrecorded_commit items using the steps below. Flag missing projects for the owner.
+- Review new_activity items using the steps below. Each carries evidence of activity since the latest checkpoint, as commits and changed files that are not yet committed. The lists are samples and the counts are complete. Flag missing projects for the owner.
 - List unknown_remote items for the owner once per repository, with the last commit date and a suggested status. Ask which to track and with what status. For each one they choose, run `rhap get --json` in its main checkout and skip it unless the result is still `not_found`, because another session may have recorded it. Then run `rhap checkpoint --agent <your name> --status <status> --summary "<what it is and where it stands>" --json` there. Leave the rest untracked.
-- In each listed checkout, read `rhap get --json` and inspect the local evidence. A different commit alone does not prove a status change. Skip routine commits, older checkouts and uncertain cases.
+- In each listed checkout, read `rhap get --json` and interpret the evidence as described below. Changed files may be unfinished work, possibly from a session that is still running. Skip older checkouts and uncertain cases.
 - If the evidence supports a change, rerun `rhap sweep --json` there. Proceed only if the same project ID and commit still appear.
-- From that checkout, run `rhap checkpoint <project-id> --inferred --agent <your name> --status <status> --summary "<brief evidence>" --json`. Use claude-code in Claude Code or codex in Codex. Choose active, paused, blocked, shipped or abandoned.
+- From that checkout, run `rhap checkpoint <project-id> --inferred --agent <your name> --status <status> --summary "<how the project moved>" --json`. Use claude-code in Claude Code or codex in Codex. Choose active, paused, blocked, shipped or abandoned.
 - Except for a first checkpoint whose status the owner confirmed, never record a reported checkpoint during a sweep. Never include secrets. A queued checkpoint needs no resubmission.

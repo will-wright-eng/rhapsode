@@ -2,9 +2,11 @@ Projects are tracked in Rhapsode through the `rhap` command.
 - When starting work in a project, run `rhap get --json` to see its status,
   unless a "Rhapsode project ledger" note already shows it.
   On `not_found` for a new remote, continue working. Without a remote or link, ask which project to use.
+- A checkpoint says how the project moved, in terms its owner cares about. Commits and changed
+  files are evidence of movement, not progress in themselves, and progress may involve neither.
 - Record a checkpoint when work starts, pauses, blocks, ships or changes direction. Before finishing,
-  also record any completed feature, fix or decision the owner would want to see, even if it is
-  uncommitted. Run
+  also record any completed feature, fix or decision the owner would want to know about,
+  whether or not anything was committed. Run
   `rhap checkpoint --agent <your name> --status <status> --summary "<one or two sentences>" --json`.
   For --agent, use claude-code in Claude Code, codex in Codex, or your own name otherwise.
   Use active, paused, blocked, shipped or abandoned. For a change of direction,

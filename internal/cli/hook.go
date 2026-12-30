@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -13,7 +14,10 @@ import (
 	"github.com/will-wright-eng/rhapsode/internal/api"
 )
 
-const sessionLifetime = 30 * 24 * time.Hour
+const (
+	sessionLifetime = 30 * 24 * time.Hour
+	quietPeriod     = time.Hour
+)
 
 type hookInput struct {
 	Event      string `json:"hook_event_name"`
@@ -22,8 +26,10 @@ type hookInput struct {
 }
 
 type hookSession struct {
-	Start    string `json:"start"`
-	Reminded bool   `json:"reminded"`
+	Since      time.Time `json:"since"`
+	Head       string    `json:"head"`
+	Asked      bool      `json:"asked"`
+	QuietUntil time.Time `json:"quiet_until"`
 }
 
 type stopDecision struct {
@@ -46,10 +52,21 @@ func (a *app) hook(cmd *cobra.Command) (any, error) {
 
 func (a *app) stop(input hookInput) stopDecision {
 	session, path := a.session(input.Session)
-	if path == "" || session.Reminded || input.StopActive {
+	if path == "" {
 		return stopDecision{}
 	}
-	if count := gitAt("", "rev-list", "--count", "HEAD", "^"+session.Start); count == "" || count == "0" {
+	now := time.Now().UTC()
+	head := gitAt("", "rev-parse", "--verify", "HEAD")
+	if session.Asked {
+		// The agent has just answered, so only later activity can raise the question again.
+		save(path, hookSession{Since: now, Head: head, QuietUntil: session.QuietUntil})
+		return stopDecision{}
+	}
+	if input.StopActive || now.Before(session.QuietUntil) {
+		return stopDecision{}
+	}
+	activity := gatherEvidence("", session.Since, after(session.Head)...)
+	if activity.empty() {
 		return stopDecision{}
 	}
 	key, err := a.project(nil)
@@ -57,46 +74,47 @@ func (a *app) stop(input hookInput) stopDecision {
 		return stopDecision{}
 	}
 	var d api.Details
-	if a.get(projectPath(key), &d) != nil || a.deliveryStopped || recordedBy(d.Checkpoints, input.Session) {
+	if a.get(projectPath(key), &d) != nil || a.deliveryStopped {
 		return stopDecision{}
 	}
-	count := unrecordedCount(d.Checkpoints)
-	if count == 0 {
+	if reported(d.Checkpoints, input.Session, session.Since) {
+		save(path, hookSession{Since: now, Head: head, QuietUntil: now.Add(quietPeriod)})
 		return stopDecision{}
 	}
-	session.Reminded = true
+	session.Asked, session.QuietUntil = true, now.Add(quietPeriod)
 	if save(path, session) != nil {
 		return stopDecision{}
 	}
-	return stopDecision{"block", fmt.Sprintf("Rhapsode: commits were added to this checkout during this session, and %s has %s. "+
-		"If you completed a feature, fix or decision its owner would want to see, record it now with rhap checkpoint. "+
-		"Otherwise say in one sentence why no checkpoint is needed. This reminder appears once per session.", d.Project.Slug, commits(count))}
+	return stopDecision{"block", fmt.Sprintf("Rhapsode: %s saw activity during this session that no checkpoint describes. "+
+		"Decide whether the project moved. If it did, run\n"+
+		"rhap checkpoint --status <active|paused|blocked|shipped|abandoned> --summary \"<how the project moved>\" --json\n"+
+		"If not, say so in one sentence.\n\n%s\n%s",
+		d.Project.Slug, strings.TrimSpace(interpretation), activity.list())}
 }
 
-func recordedBy(checkpoints []api.Checkpoint, session string) bool {
+func reported(checkpoints []api.Checkpoint, session string, since time.Time) bool {
 	for _, cp := range checkpoints {
-		if cp.Session != nil && *cp.Session == session {
+		if cp.RecordedAt.After(since) && (cp.Session == nil || *cp.Session == session) {
 			return true
 		}
 	}
 	return false
 }
 
-// The first hook of a session in a checkout stores HEAD. Resuming or compacting must not move it.
+// The first hook of a session in a checkout sets the starting point. Resuming or compacting must not move it.
 func (a *app) session(id string) (hookSession, string) {
 	repo, err := a.repository()
-	head := gitAt("", "rev-parse", "--verify", "HEAD")
-	if id == "" || err != nil || head == "" {
+	if id == "" || err != nil || !repo.git {
 		return hookSession{}, ""
 	}
 	dir := filepath.Join(a.dir, "sessions")
 	path := filepath.Join(dir, fmt.Sprintf("%x.json", sha256.Sum256([]byte(id+"\x00"+repo.checkout))))
 	var session hookSession
-	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &session) == nil && session.Start != "" {
+	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &session) == nil && !session.Since.IsZero() {
 		return session, path
 	}
 	forgetSessions(dir)
-	session = hookSession{Start: head}
+	session = hookSession{Since: time.Now().UTC(), Head: gitAt("", "rev-parse", "--verify", "HEAD")}
 	if save(path, session) != nil {
 		return hookSession{}, ""
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 )
 
 type object = map[string]any
@@ -63,7 +64,15 @@ func printObject(w io.Writer, v object) {
 		}
 		fmt.Fprintln(w, " · ", v["commit"])
 		if v["last_commit"] != nil {
-			fmt.Fprintln(w, "  Last recorded commit", v["last_commit"])
+			fmt.Fprintln(w, "  Latest checkpoint was at", v["last_commit"])
+		}
+		if activity := nested(v, "evidence"); activity != nil {
+			for _, key := range []string{"commits", "changed_files"} {
+				items, _ := activity[key].([]any)
+				for _, item := range items {
+					fmt.Fprintln(w, "  "+strings.ReplaceAll(strings.TrimSuffix(key, "s"), "_", " ")+":", item)
+				}
+			}
 		}
 	case v["reason"] != nil:
 		fmt.Fprintln(w, nested(v, "project")["slug"], v["reason"], v["detail"])

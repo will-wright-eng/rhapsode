@@ -16,7 +16,7 @@ import (
 
 func (a *app) everyday(root *cobra.Command) {
 	one := cobra.MaximumNArgs(1)
-	sweep := a.command(root, "sweep [paths...]", "Compare Git checkouts with project history", cobra.ArbitraryArgs, a.sweep)
+	sweep := a.command(root, "sweep [paths...]", "Find Git checkouts with activity since their latest checkpoint", cobra.ArbitraryArgs, a.sweep)
 	sweep.Flags().Bool("linked", false, "Include all locally linked Git repositories")
 	a.command(root, "get [project]", "Show project details and recent history", one, func(_ *cobra.Command, args []string) (any, error) {
 		key, err := a.project(args)
@@ -25,7 +25,7 @@ func (a *app) everyday(root *cobra.Command) {
 		}
 		return a.request("GET", projectPath(key), nil)
 	})
-	cp := a.command(root, "checkpoint [project]", "Record a change in project status", one, a.checkpoint)
+	cp := a.command(root, "checkpoint [project]", "Record how a project moved", one, a.checkpoint)
 	f := cp.Flags()
 	f.String("status", "", "active, paused, blocked, shipped or abandoned")
 	f.String("summary", "", "One or two sentences about the change")

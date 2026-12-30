@@ -49,7 +49,7 @@ func (a *app) clientCommands(root *cobra.Command) {
 	help := a.command(root, "instructions [sweep]", "Print agent instructions", cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs), func(_ *cobra.Command, args []string) (any, error) {
 		text := instructions
 		if len(args) > 0 {
-			text = sweepInstructions
+			text = strings.TrimSpace(sweepInstructions) + "\n\n" + interpretation
 		}
 		return map[string]string{"instructions": strings.TrimSpace(text)}, nil
 	})

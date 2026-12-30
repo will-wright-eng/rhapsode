@@ -34,7 +34,7 @@ func setup(t *testing.T) *fixture {
 	for _, name := range []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID"} {
 		t.Setenv(name, "")
 	}
-	t.Chdir(dir)
+	t.Chdir(t.TempDir())
 	db, err := server.Open(":memory:", "test-host", []string{"tool", "app"})
 	if err != nil {
 		t.Fatal(err)

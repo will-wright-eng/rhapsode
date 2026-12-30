@@ -60,7 +60,7 @@ Recent checkpoints, newest first:
 	}
 }
 
-func TestContextUnrecordedCommits(t *testing.T) {
+func TestContextNotesActivity(t *testing.T) {
 	f := setup(t)
 	git(t, "init", "-q", "-b", "main")
 	git(t, "remote", "add", "origin", "git@github.com:org/widget.git")
@@ -70,7 +70,7 @@ func TestContextUnrecordedCommits(t *testing.T) {
 	expect := func(want string) {
 		t.Helper()
 		got := f.run(0, nil, "context")
-		if want == "" && strings.Contains(got, "This checkout") || !strings.Contains(got, want) {
+		if want == "" && strings.Contains(got, "activity") || !strings.Contains(got, want) {
 			t.Fatalf("expected %q in %s", want, got)
 		}
 	}
@@ -78,9 +78,9 @@ func TestContextUnrecordedCommits(t *testing.T) {
 	f.run(0, nil, "checkpoint", "--status", "active", "--summary", "Started")
 	expect("")
 	commit()
-	expect("has 1 commit that")
+	expect("latest checkpoint (1 commit)")
 	commit()
-	expect("has 2 commits that")
+	expect("latest checkpoint (2 commits)")
 	f.run(0, nil, "checkpoint", "--inferred", "--status", "active", "--summary", "Reviewed")
 	expect("")
 	git(t, "checkout", "-q", "HEAD~1")

@@ -1,6 +1,6 @@
 # Rhapsode
 
-Rhapsode keeps a local ledger of projects and their progress. The `rhap` CLI talks to a loopback HTTP server that stores project details and append-only checkpoints in SQLite.
+Rhapsode keeps a local ledger of projects and their progress. Agents report how a project moved in terms its owner cares about, and commits are only evidence of that. The `rhap` CLI talks to a loopback HTTP server that stores project details and append-only checkpoints in SQLite.
 
 ## Run the server
 
@@ -75,7 +75,7 @@ The first command shows the changes and the second makes them. In Codex, then op
 | [Permissions](agents/claude/permissions.json) | `~/.claude/settings.json` | Not needed |
 | [Sweep skill](agents/skills/rhapsode-sweep/SKILL.md) | Link in `~/.claude/skills/` | `~/.agents/skills/rhapsode-sweep` |
 
-The session-start hook shows the project's status. The stop hook asks the agent to record a checkpoint, or say why none is needed, when commits were added during the session and no checkpoint covers them. It asks at most once per session, and stays quiet if the session has already recorded one or the project is untracked.
+The session-start hook shows the project's status. When there were new commits or changed files during the session, the stop hook gives the agent that evidence with [instructions for interpreting it](internal/cli/interpret.txt). The agent decides whether the project moved, then records a checkpoint or says why not. It asks at most once an hour, only about activity since it last asked or the session last recorded a checkpoint, and it ignores untracked projects.
 
 Run it again after updating Rhapsode. It changes only its own entries, writes nothing when everything is current and leaves a `.rhapsode-backup-<time>` copy beside any file it replaces. It stops before writing if a settings file or its markers are damaged. An agent that isn't installed is skipped.
 
@@ -90,9 +90,9 @@ rhap sweep ~/repos/alpha ~/repos/beta
 rhap instructions sweep
 ```
 
-A manual sweep checks the current checkout, linked Git roots, or the paths you supply. It reports unfamiliar projects and commits missing from history. It skips uncommitted changes. Like other reads, it can deliver previously queued checkpoints.
+A manual sweep checks the current checkout, linked Git roots, or the paths you supply. It reports unfamiliar projects and checkouts with new commits or changed files since their latest checkpoint, and includes both as evidence for the agent to interpret. Like other reads, it can deliver previously queued checkpoints.
 
-Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. For untracked repositories, the agent asks which to add and with what status. A new commit alone is insufficient evidence of a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
+Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it the sweep instructions. For untracked repositories, the agent asks which to add and with what status. Commits alone do not prove a status change. If the agent records an inference from the checkout, the next sweep omits that commit and the reported status stays intact.
 
 ## Verify
 
