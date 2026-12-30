@@ -42,6 +42,7 @@ type scoreRange struct {
 }
 
 var scoreRanges = []scoreRange{
+	{"halfday", "12 hours", 12 * time.Hour, 2 * time.Hour, "15:04"},
 	{"day", "day", day, 4 * time.Hour, "15:04"},
 	{"week", "week", 7 * day, day, "Mon 2"},
 	{"month", "month", 30 * day, 5 * day, "Jan 2"},
