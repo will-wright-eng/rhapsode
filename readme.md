@@ -13,7 +13,24 @@ go run ./cmd/rhapsode-server
 
 The server listens on `127.0.0.1:7337` and creates `rhapsode.db` in the current directory. Use `-db` to choose a persistent path, `-listen` to change the loopback address, or `-kinds` to set a comma-separated list of project kinds.
 
-The server has no authentication. Any local caller can write to the ledger. Keep secrets out of checkpoints, which remain in history even after correction.
+The server has no authentication. Any local program can write to the ledger. Requests from other websites are refused. Keep secrets out of checkpoints, which remain in history even after correction.
+
+### Keep it running on macOS
+
+```sh
+./scripts/install-macos.sh
+```
+
+This installs both binaries with `go install` and starts the server at login through a LaunchAgent named `dev.rhapsode.server`. The ledger is `~/Library/Application Support/rhapsode/rhapsode.db` and the log is `~/Library/Logs/rhapsode.log`. Run the script again after pulling changes to rebuild and restart. To stop the server and prevent it starting at login, run
+
+```sh
+launchctl bootout gui/$(id -u)/dev.rhapsode.server
+rm ~/Library/LaunchAgents/dev.rhapsode.server.plist
+```
+
+## See the score
+
+Open <http://127.0.0.1:7337/> for a timeline of the last 12 weeks. Projects are grouped by whether they recently changed status, went quiet, are active or are at rest.
 
 ## Record progress
 
