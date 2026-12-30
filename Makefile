@@ -2,6 +2,7 @@
 
 BINARIES  := rhap rhapsode-server
 PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
+SOURCES   := cmd internal scripts
 DATA_DIR  := .rhapsode
 URL       := http://127.0.0.1:7337
 LABEL     := dev.rhapsode.server
@@ -14,7 +15,7 @@ PLIST     := $(HOME)/Library/LaunchAgents/$(LABEL).plist
 help: ## Show this help
 	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target>"} \
 		/^##@ / {printf "\n%s\n", substr($$0, 5)} \
-		/^[a-zA-Z0-9_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+		/^[a-zA-Z0-9_-]+:.*## / {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 ##@ Development
 
@@ -24,7 +25,7 @@ build: ## Build both binaries into the repository root
 
 .PHONY: fmt
 fmt: ## Format the Go source
-	gofmt -w cmd internal
+	gofmt -w $(SOURCES)
 
 .PHONY: clean
 clean: ## Remove built binaries and keep the ledger
@@ -37,7 +38,7 @@ check: lint test cross ## Run every check except the live agent test
 
 .PHONY: lint
 lint: ## Check formatting and run go vet
-	@files=$$(gofmt -l cmd internal); test -z "$$files" || { echo "Run make fmt:"; echo "$$files"; exit 1; }
+	@files=$$(gofmt -l $(SOURCES)); test -z "$$files" || { echo "Run make fmt:"; echo "$$files"; exit 1; }
 	go vet ./...
 
 .PHONY: test
@@ -55,6 +56,16 @@ cross: $(addprefix cross-,$(subst /,-,$(PLATFORMS))) ## Check that macOS and Lin
 $(addprefix cross-,$(subst /,-,$(PLATFORMS))): cross-%:
 	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) go build -o /dev/null ./cmd/rhap
 	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) go build -o /dev/null ./cmd/rhapsode-server
+
+##@ Agent integrations
+
+.PHONY: integrations
+integrations: ## Connect Claude Code and Codex, keeping existing settings
+	./scripts/install-integrations.sh
+
+.PHONY: integrations-plan
+integrations-plan: ## Show what integrations would change without writing
+	./scripts/install-integrations.sh --dry-run
 
 ##@ Background server (macOS)
 

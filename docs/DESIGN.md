@@ -63,7 +63,7 @@ Agents use the CLI. Both Claude Code and Codex have a shell, so MCP would add a 
 | Reach the server from Codex | Codex `prefix_rule` | The sandbox blocks loopback and the offline queue |
 | Review a sweep | `rhapsode-sweep` skill | It is an occasional procedure, so it stays out of context until needed |
 
-The files live in [`agents/`](../agents) and are installed by hand, as described in the [readme](../readme.md#connect-an-agent).
+The files live in [`agents/`](../agents) and are installed with `make integrations`, as described in the [readme](../readme.md#connect-an-agent). The script edits only entries it owns, can be repeated safely and backs up each file it changes.
 
 - **No checkpoints from hooks.** Stop hooks fire each turn, and only the agent knows whether something changed.
 - **The hook states facts.** It prints a short note without directions. Checkpoint text comes from other agents, so it is context, never an instruction to follow.
@@ -150,7 +150,7 @@ The following work is outside the proof of concept.
 - **Project structure.** Revisit separate projects within a monorepo and subfolder links.
 - **Scheduled sweeps.** Decide which agent runs them and how often after evaluating manual reviews.
 
-The integration toolkit automates the manual setup in [Agent integration](#agent-integration) and adds MCP for apps without shell access. Build `rhap mcp` when Claude Desktop needs the ledger, and `rhap setup` when there are more machines to configure.
+The integration toolkit moves the script in [Agent integration](#agent-integration) into the CLI, with adapters and removal, and adds MCP for apps without shell access. Build `rhap mcp` when Claude Desktop needs the ledger, and `rhap setup` when there are more machines to configure.
 
 | Command | Purpose |
 |---|---|

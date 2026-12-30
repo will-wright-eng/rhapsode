@@ -48,16 +48,25 @@ If the server is offline, a checkpoint with a remote, local link or project ID i
 
 ## Connect an agent
 
-The agent needs shell access and `rhap` on its PATH. Set up each piece once, from the repository root.
+The agent needs shell access. With `jq` available and `rhap` installed, run
+
+```sh
+make integrations-plan
+make integrations
+```
+
+The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the new hook.
 
 | Piece | Claude Code | Codex |
 |---|---|---|
-| Standing instruction | Append `rhap instructions` to `~/.claude/CLAUDE.md` | Append `rhap instructions` to `~/.codex/AGENTS.md` |
-| Session-start hook | Merge [`agents/session-start.json`](agents/session-start.json) into `~/.claude/settings.json` | Merge the same file into `~/.codex/hooks.json`, then trust it with `/hooks` |
-| Sandbox rule | Not needed | Copy [`agents/codex/rhapsode.rules`](agents/codex/rhapsode.rules) to `~/.codex/rules/` |
-| Sweep skill | Link `~/.claude/skills/rhapsode-sweep` to the shared copy | Copy [`agents/skills/rhapsode-sweep`](agents/skills/rhapsode-sweep/SKILL.md) to `~/.agents/skills/` |
+| Standing instruction | Marked block in `~/.claude/CLAUDE.md` | Marked block in `~/.codex/AGENTS.md` |
+| [Session-start hook](agents/session-start.json) | `~/.claude/settings.json` | `~/.codex/hooks.json` |
+| [Sandbox rule](agents/codex/rhapsode.rules) | Not needed | `~/.codex/rules/rhapsode.rules` |
+| [Sweep skill](agents/skills/rhapsode-sweep/SKILL.md) | Link in `~/.claude/skills/` | `~/.agents/skills/rhapsode-sweep` |
 
-Append to the existing `SessionStart` list so other hooks keep working. Use the absolute path to `rhap` in the hook if the agent starts without your shell's PATH. Without the sandbox rule, Codex's `workspace-write` mode blocks both the server and the offline queue, so checkpoints fail instead of being queued.
+Run it again after updating Rhapsode. It changes only its own entries, writes nothing when everything is current and leaves a `.rhapsode-backup-<time>` copy beside any file it replaces. It stops before writing if a settings file or its markers are damaged. An agent that isn't installed is skipped.
+
+Without the sandbox rule, Codex's `workspace-write` mode blocks both the server and the offline queue, so checkpoints fail instead of being queued. For other agents, paste the output of `rhap instructions` into their custom instructions.
 
 ## Sweep local repositories
 
