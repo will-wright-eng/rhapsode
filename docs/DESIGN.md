@@ -1,6 +1,6 @@
 # Rhapsode: component design
 
-Status: Single-machine proof of concept, manual sweep and score view complete. Agent integration is built, with its live check in Codex's default sandbox still to run. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
+Status: Single-machine proof of concept, manual sweep and score view complete. Agent integration is installed, and both agents pass the live handoff with Codex in its default sandbox plus the shipped rule. The session-start hook has yet to be confirmed in a live session. The integration toolkit is deferred. The agent handoff was verified with Claude Code 2.1.358 and Codex CLI 0.180.0 on one MacBook on 2026-12-28.
 
 Rhapsode is a single-purpose ledger of projects and how they progress, written mainly by agents. The proof of concept runs on one machine. Sharing across machines comes later. It stores references to work, never the work itself.
 

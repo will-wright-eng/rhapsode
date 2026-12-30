@@ -95,7 +95,7 @@ The live test requires signed-in `claude` and `codex` CLIs on PATH. It uses both
 make test-live
 ```
 
-The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Codex runs in its default sandbox with the shipped rule, so the test fails if the rule stops working. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
+The test starts a temporary loopback server with its own database, CLI configuration and queue. It gives each agent the output of `rhap instructions` in its project instruction file. Codex runs in its default sandbox with the shipped rule, so the test fails if the rule stops working. Shell startup files are skipped for Codex so that it runs the test's copy of `rhap`, not an installed one. Claude Code takes the project from active to blocked. Codex reads that handoff and records the release as shipped. The test checks the order of API calls, the previous ticket each agent reports, and the resulting checkpoint history.
 
 ## References
 

@@ -77,6 +77,7 @@ exec "$dir/client" "$@"
 		handler.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
+	var transcript string
 	run := func(ctx context.Context, name string, args ...string) string {
 		t.Helper()
 		cmd := exec.CommandContext(ctx, name, args...)
@@ -85,6 +86,7 @@ exec "$dir/client" "$@"
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
+		transcript = stderr.String()
 		if err != nil {
 			t.Fatalf("%s: %v\n%.1500s\n%.1500s", name, err, out, stderr.String())
 		}
@@ -127,6 +129,8 @@ exec "$dir/client" "$@"
 				"--no-subagents", "--no-read-memories", "--web-search", "disabled",
 				// The queue sits in a temporary folder, which the sandbox would otherwise leave writable.
 				"--sandbox", "workspace-write",
+				// Shell startup files can put an installed rhap ahead of the test's copy.
+				"--disable", "shell_snapshot", "-c", "allow_login_shell=false",
 				"-c", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
 				"-c", "sandbox_workspace_write.exclude_slash_tmp=true",
 				"-c", fmt.Sprintf("projects={%q={trust_level=\"trusted\"}}", project),
@@ -157,7 +161,7 @@ exec "$dir/client" "$@"
 		read := slices.Index(observed, "GET /v1/projects/"+projectID)
 		write := slices.Index(observed, "POST /v1/checkpoints")
 		if read < 0 || write <= read || !strings.Contains(answer, ticket) {
-			t.Fatalf("%s did not demonstrate reading the prior checkpoint before writing", step.tool)
+			t.Fatalf("%s did not demonstrate reading the prior checkpoint before writing\n%.6000s", step.tool, transcript)
 		}
 		d := details()
 		if len(d.Checkpoints) != i+2 || d.Project.ID != projectID || d.Project.Status == nil || *d.Project.Status != step.status {
