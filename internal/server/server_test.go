@@ -120,7 +120,7 @@ func TestReplayAndCorrections(t *testing.T) {
 		t.Fatal(got)
 	}
 	replay := c.record(req, 200)
-	if replay.ProjectCreated || *replay.Checkpoint.CorrectedBy != fix.ID || *replay.Project.Status != "blocked" {
+	if replay.ProjectCreated || *replay.Checkpoint.CorrectedBy != fix.ID || *replay.Project.ReportedStatus != "blocked" {
 		t.Fatal(replay)
 	}
 	var page api.Page[api.Checkpoint]
