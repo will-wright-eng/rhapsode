@@ -291,7 +291,19 @@ Returns `version`, `mode` (`local`), `machine` (local hostname) and `time`.
 
 ## Score view
 
-`GET /` returns a read-only HTML page covering the last 84 days. It sits outside `/v1`, and its markup is not a stable interface. It takes no parameters and loads nothing external.
+`GET /` returns a read-only HTML page covering a recent time range. It sits outside `/v1`, and its markup is not a stable interface. It takes no query parameters and loads nothing external.
+
+A `range` cookie selects the time range. The page's range menu sets it, so each browser remembers its own choice for a year.
+
+| `range` | Period |
+|---|---|
+| `day` | 24 hours |
+| `week` | 7 days |
+| `month` | 30 days, the default when the cookie is missing or unknown |
+| `quarter` | 84 days |
+| `year` | 365 days |
+
+The range changes only the timeline and the listed checkpoints. The grouping rules below keep their 14-day limits.
 
 One inline script, allowed by its hash in the content security policy, polls `GET /` every 5 seconds while the page is visible and swaps in changes. Output is identical within a minute unless the ledger changes. The script also filters projects, shows marker details and opens history from a marker. Without scripts, the page is a complete static view.
 

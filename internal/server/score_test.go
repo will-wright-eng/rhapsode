@@ -3,6 +3,7 @@ package server_test
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -13,8 +14,16 @@ import (
 
 func (c client) score() string {
 	c.t.Helper()
+	return c.scoreFor("")
+}
+
+func (c client) scoreFor(name string) string {
+	c.t.Helper()
 	r := httptest.NewRequest("GET", "/", nil)
 	r.Host = "127.0.0.1:7337"
+	if name != "" {
+		r.AddCookie(&http.Cookie{Name: "range", Value: name})
+	}
 	w := httptest.NewRecorder()
 	c.ServeHTTP(w, r)
 	if w.Code != 200 || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
@@ -71,6 +80,37 @@ func TestScoreGroups(t *testing.T) {
 	for _, text := range []string{"active → blocked, ", "Started as active, ", "No checkpoint for 14 days"} {
 		if !strings.Contains(html, text) {
 			t.Errorf("missing %q", text)
+		}
+	}
+}
+
+func TestScoreRangeFollowsTheCookie(t *testing.T) {
+	c := open(t, ":memory:")
+	now := time.Now().UTC()
+	for summary, age := range map[string]time.Duration{
+		"hours": 2 * time.Hour, "days": 72 * time.Hour, "weeks": 20 * 24 * time.Hour,
+		"months": 60 * 24 * time.Hour, "seasons": 200 * 24 * time.Hour, "years": 500 * 24 * time.Hour,
+	} {
+		req := checkpoint("github.com/acme/widget")
+		req.Summary, req.OccurredAt = summary, now.Add(-age)
+		c.record(req, 201)
+	}
+	for name, want := range map[string]struct {
+		label string
+		marks int
+	}{
+		"day": {"day", 1}, "week": {"week", 2}, "month": {"month", 3}, "quarter": {"12 weeks", 4},
+		"year": {"year", 5}, "": {"month", 3}, "bogus": {"month", 3},
+	} {
+		html := c.scoreFor(name)
+		if got := strings.Count(html, "<tr data-checkpoint="); got != want.marks {
+			t.Errorf("%q shows %d checkpoints, want %d", name, got, want.marks)
+		}
+		if !strings.Contains(html, " selected>Last "+want.label+"</option>") || !strings.Contains(html, "· last "+want.label+" to ") {
+			t.Errorf("%q does not present the last %s", name, want.label)
+		}
+		if !strings.Contains(html, `<rect class="active" x="0"`) {
+			t.Errorf("%q drops the status carried into the range", name)
 		}
 	}
 }

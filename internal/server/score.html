@@ -31,7 +31,9 @@ p { margin: 0; }
 .legend button:enabled:hover { color: var(--ink); }
 .legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
 .top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
-#filter { width: 280px; max-width: 100%; padding: 6px 10px; border: 1px solid var(--grid); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+#filter { width: 280px; max-width: 100%; }
+#filter, #range { padding: 6px 10px; border: 1px solid var(--grid); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 #live.lost { color: var(--blocked); }
 #none { margin-top: 20px; }
 #tip { position: fixed; z-index: 1; max-width: min(360px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--surface); font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
@@ -70,9 +72,14 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 <div class="top">
 <div>
 <h1>Score</h1>
-<p class="muted"><span id="when">{{.Machine}} · last {{.Weeks}} weeks to {{.Now}}</span><span id="live" role="status"></span></p>
+<p class="muted"><span id="when">{{.Machine}} · last {{.Range.Label}} to {{.Now}}</span><span id="live" role="status"></span></p>
 </div>
+<div class="controls">
+<select id="range" aria-label="Time range" autocomplete="off" hidden>
+{{$range := .Range.Name}}{{range .Ranges}}<option value="{{.Name}}"{{if eq .Name $range}} selected{{end}}>Last {{.Label}}</option>
+{{end}}</select>
 <input id="filter" type="search" placeholder="Filter projects" aria-label="Filter by name, kind or summary" autocomplete="off" hidden>
+</div>
 </div>
 <ul class="legend">
 {{range .Statuses}}<li><button type="button" data-status="{{.}}" aria-pressed="true" disabled><svg viewBox="0 0 12 12" aria-hidden="true"><rect class="{{.}}" x="1" y="1" width="10" height="10" rx="3"/></svg>{{.}}</button></li>
@@ -113,9 +120,9 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 "use strict";
 const byID = id => document.getElementById(id);
 const main = document.querySelector("main");
-const filter = byID("filter"), live = byID("live"), tip = byID("tip");
+const filter = byID("filter"), range = byID("range"), live = byID("live"), tip = byID("tip");
 const toggles = [...document.querySelectorAll(".legend button")];
-let lastHTML = "", polling = false, timer;
+let lastHTML = "", shownRange = range.value, polling = false, timer;
 
 function applyFilter() {
   const words = filter.value.toLowerCase().split(" ").filter(Boolean);
@@ -145,15 +152,18 @@ function changed(before, after) {
 }
 
 function swap(next) {
+  const nextRange = next.getElementById("range").value;
+  const sameRange = nextRange === shownRange;
   const focused = main.contains(document.activeElement) && document.activeElement.closest(".row")?.id;
   for (const row of next.querySelectorAll(".row")) {
     const before = byID(row.id);
-    if (changed(before, row)) row.classList.add("flash");
+    if (sameRange && changed(before, row)) row.classList.add("flash");
     if (before) row.querySelector("details").open = before.querySelector("details").open;
   }
   const scrolled = [...main.querySelectorAll(".scroll")].map(el => [el.closest(".row").id, el.scrollLeft]);
   main.replaceChildren(...next.querySelector("main").childNodes);
   byID("when").textContent = next.getElementById("when").textContent;
+  range.value = shownRange = nextRange;
   tip.hidden = true;
   applyFilter();
   for (const [id, left] of scrolled) {
@@ -174,11 +184,12 @@ async function poll() {
   if (polling || document.hidden) return;
   polling = true;
   clearTimeout(timer);
+  const requested = range.value;
   try {
     const response = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error(response.statusText);
     const html = await response.text();
-    if (html !== lastHTML && !selecting()) {
+    if (range.value === requested && html !== lastHTML && (requested !== shownRange || !selecting())) {
       const next = new DOMParser().parseFromString(html, "text/html");
       if (source(next) !== source(document)) return location.reload();
       swap(next);
@@ -189,7 +200,7 @@ async function poll() {
     setLive(" · disconnected, retrying", true);
   } finally {
     polling = false;
-    timer = setTimeout(poll, 5000);
+    timer = setTimeout(poll, range.value === requested ? 5000 : 0);
   }
 }
 
@@ -233,6 +244,11 @@ for (const button of toggles) {
     applyFilter();
   });
 }
+range.hidden = false;
+range.addEventListener("change", () => {
+  document.cookie = "range=" + range.value + "; path=/; max-age=31536000; samesite=lax";
+  poll();
+});
 filter.hidden = false;
 filter.addEventListener("input", applyFilter);
 main.addEventListener("pointermove", showTip);
