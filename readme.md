@@ -94,7 +94,7 @@ make integrations-plan
 make integrations
 ```
 
-The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the new hooks.
+The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the hooks the installer lists. Codex titles each one with its `statusMessage`, and asks again whenever a hook changes.
 
 | Piece | Claude Code | Codex |
 |---|---|---|

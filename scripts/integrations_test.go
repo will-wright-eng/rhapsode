@@ -178,6 +178,39 @@ func TestInstallPreservesAndRepeats(t *testing.T) {
 	h.unchanged(installed)
 }
 
+func TestShippedHooksAreNamed(t *testing.T) {
+	data, err := os.ReadFile("../agents/hooks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Hooks map[string][]struct {
+			Hooks []struct{ StatusMessage string }
+		}
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	h := newHome(t)
+	out := h.run(true)
+	installed := h.read(".codex/hooks.json")
+	seen := map[string]bool{}
+	for event, groups := range file.Hooks {
+		for _, group := range groups {
+			for _, hook := range group.Hooks {
+				name := hook.StatusMessage
+				if !strings.Contains(name, "Rhapsode") || seen[name] {
+					t.Errorf("%s hook needs a unique statusMessage naming Rhapsode, got %q", event, name)
+				}
+				seen[name] = true
+				if !strings.Contains(installed, name) || !strings.Contains(out, event+": "+name) {
+					t.Errorf("%s hook %q was not installed and listed for trust", event, name)
+				}
+			}
+		}
+	}
+}
+
 func TestInstallUpdatesInPlace(t *testing.T) {
 	h := newHome(t)
 	h.run(true)

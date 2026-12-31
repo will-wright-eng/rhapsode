@@ -129,7 +129,11 @@ if [ -d "$codex" ]; then
   cmp -s "$codex/hooks.json" "$work/codex.json" || hooks_changed=1
   [ -z "$dry_run" ] || hooks_changed=
   apply "$codex/hooks.json" "$work/codex.json"
-  [ -z "$hooks_changed" ] || echo "Open /hooks in Codex and trust the rhap hooks. Codex skips them until then."
+  if [ -n "$hooks_changed" ]; then
+    echo "Open /hooks in Codex and trust these hooks. Codex skips new or changed hooks until then."
+    jq -r --arg command "$(printf '%q' "$rhap") context --hook" '
+      .hooks | to_entries[] | "    \(.key): \(.value[0].hooks[0].statusMessage)\n        \($command)"' agents/hooks.json
+  fi
 fi
 
 if [ "$changes" = 0 ]; then

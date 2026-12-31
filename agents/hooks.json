@@ -18,7 +18,8 @@
           {
             "type": "command",
             "command": "rhap context --hook",
-            "timeout": 5
+            "timeout": 5,
+            "statusMessage": "Checking for unrecorded Rhapsode progress"
           }
         ]
       }
