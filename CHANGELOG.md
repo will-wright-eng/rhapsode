@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.0](https://github.com/will-wright-eng/rhapsode/compare/v0.1.0...v0.2.0) (2026-12-31)
+
+
+### Features
+
+* **score:** adapt checkpoint density glyphs to available timeline space ([ca85389](https://github.com/will-wright-eng/rhapsode/commit/ca85389af2f11fd9c284a93434f108d50d9aa78b))
+* **score:** adapt checkpoint density glyphs to available timeline space ([5cf3a9a](https://github.com/will-wright-eng/rhapsode/commit/5cf3a9a086ec1ee84dfda2333d4f88d283e5bd1c))
+
+
+### Bug Fixes
+
+* name the stop hook and list hooks to trust in Codex ([105bb39](https://github.com/will-wright-eng/rhapsode/commit/105bb39c794a73ff7a7fe8339b373e5fb3e7d932))
+
 ## 0.1.0 (2026-12-30)
 
 
