@@ -37,12 +37,18 @@ p { margin: 0; }
 #filter, #range { padding: 6px 10px; border: 1px solid var(--grid); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 #live.lost { color: var(--blocked); }
 #none { margin-top: 20px; }
-#tip { position: fixed; z-index: 1; max-width: min(360px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--surface); font-size: 12px; overflow-wrap: anywhere; pointer-events: none; }
+#tip { position: fixed; z-index: 1; max-width: min(360px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 6px; background: var(--ink); color: var(--surface); font-size: 12px; overflow-wrap: anywhere; white-space: pre-line; pointer-events: none; }
 @keyframes flash { from { background: color-mix(in srgb, var(--active) 25%, transparent); } }
 .flash { animation: flash 3s ease-out; }
 g[data-checkpoint] { cursor: pointer; }
-g[data-checkpoint]:hover .mark { stroke: var(--ink); }
-.legend svg, .state svg { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+g[role="button"]:is(:hover, :focus-visible) .hit { stroke: var(--ink); stroke-width: 1; }
+.density { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; }
+.density svg { width: 96px; height: 20px; margin: 0; fill: var(--active); }
+.ring { fill: none; stroke: var(--event-color, var(--active)); stroke-width: 1.5; }
+.time[role="group"] { height: 24px; }
+.time[role="group"] .mark:not(.started) { stroke: none; }
+.time[role="group"] .started { stroke-width: 2; }
+.legend button svg, .state svg { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 section { margin-top: 20px; padding: 8px 20px; background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; }
 .heading, .row > summary { display: grid; grid-template-columns: 280px minmax(0, 1fr); column-gap: 24px; align-items: center; }
 .row { border-top: 1px solid var(--grid); }
@@ -51,7 +57,11 @@ section { margin-top: 20px; padding: 8px 20px; background: var(--surface); borde
 .state { flex: 0 0 92px; color: var(--muted); }
 svg.time { display: block; width: 100%; height: auto; }
 svg text { font-size: 12px; fill: var(--muted); }
-.active, .delivered, .decided { fill: var(--active); } .shipped { fill: var(--shipped); } .paused { fill: var(--paused); } .blocked { fill: var(--blocked); } .abandoned { fill: var(--abandoned); }
+.shipped { --event-color: var(--shipped); }
+.paused { --event-color: var(--paused); }
+.blocked { --event-color: var(--blocked); }
+.abandoned { --event-color: var(--abandoned); }
+.mark, .state circle { fill: var(--event-color, var(--active)); }
 .mark { stroke: var(--surface); stroke-width: 2; }
 .mark.started { fill: var(--surface); stroke: var(--active); stroke-width: 3; }
 .hit { fill: transparent; }
@@ -84,7 +94,9 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 </div>
 <ul class="legend">
 {{range .Events}}<li><button type="button" data-event="{{.}}" aria-pressed="true" disabled><svg viewBox="-9 -9 18 18" aria-hidden="true">{{template "shape" .}}</svg>{{.}}</button></li>
-{{end}}</ul>
+{{end}}<li class="density" hidden tabindex="0" aria-label="Activity density in checkpoints per glyph: 1, 2–3, 4–7, 8–15, 16 or more">
+Less activity <svg viewBox="0 0 96 20" aria-hidden="true"><circle cx="4" cy="10" r="3"/><circle cx="20" cy="10" r="4.5"/><circle cx="38" cy="10" r="6"/><circle cx="60" cy="10" r="7.5"/><circle cx="85" cy="10" r="6"/><circle class="ring" cx="85" cy="10" r="9"/></svg> More
+</li></ul>
 <main>
 <section>
 {{if .Rows}}<div class="heading">
@@ -95,7 +107,7 @@ td:last-child { white-space: normal; min-width: 240px; overflow-wrap: anywhere; 
 <summary>
 <div class="project"><h2>{{.Project.Name}}</h2><span class="state" title="{{.StatusDetail}}">{{if .Project.Status}}<svg viewBox="0 0 12 12" aria-hidden="true"><circle class="{{.Status}}" cx="6" cy="6" r="5"/></svg>{{end}}{{.Status}}</span></div>
 <svg class="time" viewBox="-8 0 736 24" role="img" aria-label="{{len .Marks}} checkpoints for {{.Project.Name}}">
-{{range .Marks}}<g data-checkpoint="{{.ID}}" data-event="{{.Event}}" transform="translate({{.X}} 12)"><title>{{.Date}} · {{.Source}} {{.Event}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" r="12"/>{{template "shape" .Event}}</g>
+{{range .Marks}}<g data-checkpoint="{{.ID}}" data-event="{{.Event}}" data-x="{{.X}}" transform="translate({{.X}} 12)"><title>{{.Date}} · {{.Source}} {{.Event}} by {{.Agent}}: {{.Summary}}</title><circle class="hit" r="12"/>{{template "shape" .Event}}</g>
 {{end}}</svg>
 </summary>
 {{with .Repos}}<p class="repos">{{range .}}{{if .URL}}<a href="{{.URL}}" target="_blank" rel="noreferrer">{{.Name}}</a>{{else}}<span class="muted">{{.Name}}</span>{{end}}{{end}}</p>
@@ -116,20 +128,118 @@ const filter = byID("filter"), range = byID("range"), live = byID("live"), tip =
 const toggles = [...document.querySelectorAll(".legend button")];
 let lastHTML = "", shownRange = range.value, polling = false, timer;
 
+const timelines = new WeakMap();
+const priority = { shipped: 2, blocked: 2, abandoned: 2, started: 1, decided: 1, paused: 1 };
+const target = 24;
+
+function cluster(points) {
+  const groups = [];
+  for (const rank of [2, 1, 0]) {
+    for (const point of points) {
+      if (point.rank !== rank || groups.some(g => Math.abs(g.x - point.x) < target)) continue;
+      groups.push({ x: point.x, lead: point, members: [] });
+    }
+  }
+  groups.sort((a, b) => a.x - b.x);
+  let i = 0;
+  for (const point of points) {
+    while (i + 1 < groups.length && point.x > (groups[i].x + groups[i + 1].x) / 2) i++;
+    groups[i].members.push(point);
+  }
+  for (const [index, group] of groups.entries()) {
+    if (group.lead.rank) continue;
+    const { members } = group;
+    const mid = (members.length - 1) / 2;
+    const median = (members[Math.floor(mid)].x + members[Math.ceil(mid)].x) / 2;
+    const left = index ? groups[index - 1].x + target : 0;
+    const right = index + 1 < groups.length ? groups[index + 1].x - target : Infinity;
+    group.x = Math.max(left, Math.min(right, median));
+  }
+  return groups;
+}
+
+function describe(members) {
+  if (members.length === 1) return members[0].title;
+  const counts = new Map();
+  for (const { event } of members) counts.set(event, (counts.get(event) || 0) + 1);
+  const breakdown = [...counts].map(([name, n]) => n + " " + name);
+  return [members.length + " checkpoints", members[0].date + " – " + members.at(-1).date, ...breakdown].join("\n");
+}
+
+function glyph({ x, lead, members }) {
+  const mark = lead.node.cloneNode(true);
+  mark.setAttribute("transform", "translate(" + x + " 12)");
+  mark.setAttribute("role", "button");
+  mark.setAttribute("tabindex", "0");
+  mark.setAttribute("aria-label", describe(members));
+  mark.entries = members.map(m => m.entry);
+  const n = members.length;
+  const radius = n >= 16 ? 6 : n >= 8 ? 7.5 : n >= 4 ? 6 : n >= 2 ? 4.5 : 3;
+  const shape = mark.querySelector(".mark");
+  if (lead.event === "decided") {
+    shape.setAttribute("transform", "scale(" + Math.max(0.65, radius / 7.5) + ")");
+  } else {
+    shape.setAttribute("r", lead.event === "started" ? Math.max(4, radius - 1) : radius);
+  }
+  if (n >= 16) {
+    const ring = mark.querySelector(".hit").cloneNode();
+    ring.setAttribute("class", "ring " + lead.event);
+    ring.setAttribute("r", "9");
+    mark.append(ring);
+  }
+  return mark;
+}
+
+function layout(svg, off) {
+  const width = svg.clientWidth;
+  if (!width) return;
+  let points = timelines.get(svg);
+  if (!points) {
+    const entries = svg.closest(".row").querySelectorAll("tr[data-checkpoint]");
+    points = [...svg.querySelectorAll("g")].map((node, i) => {
+      const { event, x } = node.dataset;
+      const title = node.querySelector("title");
+      title.remove();
+      return { node, event, rank: priority[event] || 0, position: Number(x) / 720,
+        title: title.textContent, entry: entries[i], date: entries[i].cells[0].textContent };
+    });
+    timelines.set(svg, points);
+    svg.setAttribute("role", "group");
+    svg.setAttribute("aria-label", svg.closest(".row").querySelector("h2").textContent + " checkpoints");
+    svg.removeAttribute("viewBox");
+  }
+  const visible = points.filter(p => !off.has(p.event));
+  for (const p of visible) p.x = target / 2 + p.position * (width - target);
+  svg.replaceChildren(...cluster(visible).map(glyph));
+}
+
+function restoreFocus(row, checkpoint) {
+  if (!row) return;
+  const glyph = checkpoint && [...row.querySelectorAll("g")].find(g =>
+    g.entries.some(entry => entry.dataset.checkpoint === checkpoint));
+  (glyph || row.querySelector("summary")).focus({ preventScroll: true });
+}
+
+function layoutTimelines() {
+  const focused = document.activeElement.closest("g[data-checkpoint]");
+  const row = focused?.closest(".row");
+  tip.hidden = true;
+  const off = new Set(toggles.filter(b => b.ariaPressed === "false").map(b => b.dataset.event));
+  for (const svg of main.querySelectorAll(".row:not([hidden]) svg.time")) layout(svg, off);
+  if (focused) restoreFocus(row, focused.dataset.checkpoint);
+}
+
 function applyFilter() {
   const words = filter.value.toLowerCase().split(" ").filter(Boolean);
-  const off = toggles.filter(b => b.ariaPressed === "false").map(b => b.dataset.event);
   const rows = [...main.querySelectorAll(".row")];
   for (const row of rows) {
     const text = row.dataset.find.toLowerCase();
     row.hidden = !words.every(w => text.includes(w));
   }
-  for (const mark of main.querySelectorAll("g[data-event]")) {
-    mark.toggleAttribute("hidden", off.includes(mark.dataset.event));
-  }
   const none = rows.length > 0 && rows.every(row => row.hidden);
   main.hidden = none;
   byID("none").hidden = !none;
+  layoutTimelines();
 }
 
 const checkpoints = row => [...row.querySelectorAll("tr[data-checkpoint]")].map(tr => tr.dataset.checkpoint);
@@ -144,6 +254,7 @@ function changed(before, after) {
 function swap(next) {
   const nextRange = next.getElementById("range").value;
   const sameRange = nextRange === shownRange;
+  const checkpoint = document.activeElement.dataset.checkpoint;
   const focused = main.contains(document.activeElement) && document.activeElement.closest(".row")?.id;
   for (const row of next.querySelectorAll(".row")) {
     const before = byID(row.id);
@@ -160,7 +271,7 @@ function swap(next) {
     const el = byID(id)?.querySelector(".scroll");
     if (el) el.scrollLeft = left;
   }
-  if (focused) byID(focused)?.querySelector("summary").focus({ preventScroll: true });
+  if (focused) restoreFocus(byID(focused), checkpoint);
 }
 
 function selecting() {
@@ -200,19 +311,17 @@ function setLive(text, lost) {
 }
 
 function showTip(event) {
-  const mark = event.target.closest("g");
+  const mark = event.target.closest('g[role="button"], .density');
   tip.hidden = !mark;
   if (!mark) return;
-  const title = mark.querySelector("title");
-  if (title) {
-    mark.dataset.tip = title.textContent;
-    title.remove();
-  }
-  tip.textContent = mark.dataset.tip;
+  tip.textContent = mark.getAttribute("aria-label");
+  const bounds = mark.getBoundingClientRect();
+  const x = event.clientX ?? bounds.left + 12;
+  const y = event.clientY ?? bounds.top + 12;
   const box = tip.getBoundingClientRect();
-  const below = event.clientY + 16;
-  tip.style.left = Math.max(8, Math.min(event.clientX + 12, innerWidth - box.width - 8)) + "px";
-  tip.style.top = (below + box.height > innerHeight ? event.clientY - box.height - 12 : below) + "px";
+  const below = y + 16;
+  tip.style.left = Math.max(8, Math.min(x + 12, innerWidth - box.width - 8)) + "px";
+  tip.style.top = (below + box.height > innerHeight ? Math.max(8, y - box.height - 12) : below) + "px";
 }
 
 function openCheckpoint(event) {
@@ -221,11 +330,11 @@ function openCheckpoint(event) {
   event.preventDefault();
   const row = mark.closest(".row");
   row.open = true;
-  const entry = [...row.querySelectorAll("tr[data-checkpoint]")].find(tr => tr.dataset.checkpoint === mark.dataset.checkpoint);
-  entry.classList.remove("flash");
-  entry.getBoundingClientRect();
-  entry.classList.add("flash");
-  entry.scrollIntoView({ block: "nearest" });
+  tip.hidden = true;
+  for (const entry of mark.entries) entry.classList.remove("flash");
+  row.getBoundingClientRect();
+  for (const entry of mark.entries) entry.classList.add("flash");
+  mark.entries[0].scrollIntoView({ block: "nearest" });
 }
 
 for (const button of toggles) {
@@ -235,6 +344,19 @@ for (const button of toggles) {
     applyFilter();
   });
 }
+const density = document.querySelector(".density");
+density.hidden = false;
+density.addEventListener("focus", showTip);
+density.addEventListener("pointermove", showTip);
+density.addEventListener("blur", () => { tip.hidden = true; });
+density.addEventListener("pointerleave", () => { tip.hidden = true; });
+addEventListener("resize", layoutTimelines);
+main.addEventListener("focusin", showTip);
+main.addEventListener("focusout", () => { tip.hidden = true; });
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") tip.hidden = true;
+  if (event.key === "Enter" || event.key === " ") openCheckpoint(event);
+});
 range.hidden = false;
 range.addEventListener("change", () => {
   document.cookie = "range=" + range.value + "; path=/; max-age=31536000; samesite=lax";
