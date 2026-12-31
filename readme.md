@@ -129,7 +129,7 @@ Ask an agent with the `rhapsode-sweep` skill to review the findings, or give it 
 make check
 ```
 
-CI runs the same command on Linux and macOS for every pull request, and [zizmor](https://docs.zizmor.sh) audits the workflows.
+CI runs the same command on Linux and macOS for every pull request, and [zizmor](https://docs.zizmor.sh) audits the workflows. [govulncheck](https://go.dev/doc/security/vuln/) checks for known vulnerabilities on every pull request and weekly.
 
 ### Live agent handoff
 

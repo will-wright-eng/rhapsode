@@ -1,0 +1,35 @@
+name: govulncheck
+
+on:
+  pull_request:
+  schedule:
+    - cron: "23 14 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: govulncheck-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # go.mod names the oldest supported Go, whose standard library has known
+      # vulnerabilities. Scan with the current release, which users build with.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          check-latest: true
+          cache: false
+
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
