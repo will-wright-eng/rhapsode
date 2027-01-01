@@ -23,9 +23,16 @@ import (
 var schema string
 
 type Server struct {
+	Tailnet Tailnet
 	db      *sql.DB
 	machine string
 	kinds   []string
+}
+
+// Tailnet names the only host and user accepted through tailscale serve. The zero value accepts neither.
+type Tailnet struct {
+	Host string `json:"tailnet_host"`
+	User string `json:"tailnet_user"`
 }
 
 func Open(path, machine string, kinds []string) (*Server, error) {
@@ -33,7 +40,7 @@ func Open(path, machine string, kinds []string) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Serialize read-modify-write transactions on this single-machine ledger.
+	// Serialize read-modify-write transactions, since this server is the ledger's only writer.
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec("PRAGMA foreign_keys=ON;" + schema); err != nil {
 		db.Close()
@@ -43,7 +50,7 @@ func Open(path, machine string, kinds []string) (*Server, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Server{db, machine, kinds}, nil
+	return &Server{db: db, machine: machine, kinds: kinds}, nil
 }
 
 // Ledgers created before confirmation was removed have a NOT NULL column that would reject new projects.
@@ -77,8 +84,8 @@ func (s *Server) Handler() http.Handler {
 			req := &request{Server: s, Request: r, status: 200}
 			var result any
 			var err error
-			if !loopbackHost(r.Host) || crossOrigin.Check(r) != nil {
-				err = problem(403, "forbidden", "Requests must be addressed to a loopback host and come from the same origin")
+			if !s.allowed(r) || crossOrigin.Check(r) != nil {
+				err = problem(403, "forbidden", "Requests must come from this machine or the configured tailnet user, and from the same origin")
 			} else {
 				result, err = req.run(params, fn)
 			}
@@ -121,10 +128,19 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// A web page can reach a loopback server through DNS rebinding, which leaves its own hostname in Host.
-func loopbackHost(host string) bool {
-	u, err := url.Parse("http://" + host)
-	return err == nil && (strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()).IsLoopback())
+func (s *Server) allowed(r *http.Request) bool {
+	// A web page can reach a loopback server through DNS rebinding, which leaves its own hostname in Host.
+	u, err := url.Parse("http://" + r.Host)
+	if err != nil {
+		return false
+	}
+	// tailscale serve passes on whatever Host the client chose, even a loopback one, but always sets this header.
+	if _, proxied := r.Header["X-Forwarded-Host"]; !proxied {
+		return strings.EqualFold(u.Hostname(), "localhost") || net.ParseIP(u.Hostname()).IsLoopback()
+	}
+	// It also replaces any Tailscale-User-Login the client sent, and omits it for tagged devices and Funnel.
+	return s.Tailnet.Host != "" && strings.EqualFold(u.Hostname(), s.Tailnet.Host) &&
+		s.Tailnet.User != "" && strings.EqualFold(r.Header.Get("Tailscale-User-Login"), s.Tailnet.User)
 }
 
 func (r *request) run(params string, fn func(*request) (any, error)) (any, error) {

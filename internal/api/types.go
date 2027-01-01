@@ -59,6 +59,7 @@ type Entry struct {
 type RecordRequest struct {
 	Entry
 	Status  string   `json:"status,omitempty"`
+	Machine string   `json:"machine,omitempty"`
 	Project Selector `json:"project"`
 }
 

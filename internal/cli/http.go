@@ -19,8 +19,13 @@ func validServer(raw string) bool {
 	if err != nil || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || u.Scheme != "http" && u.Scheme != "https" {
 		return false
 	}
-	return u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
+	return u.Scheme == "https" && u.Hostname() != "" || u.Hostname() == "localhost" || net.ParseIP(u.Hostname()).IsLoopback()
 }
+
+const invalidServer = "Use an HTTPS server URL, or HTTP for a loopback address"
+
+// Agents wait for hooks, which are killed after five seconds, so an unreachable server has to fail well before that.
+const connectTimeout = 1500 * time.Millisecond
 
 var client = &http.Client{
 	Timeout: 10 * time.Second,
@@ -32,7 +37,7 @@ var client = &http.Client{
 		if host == "localhost" {
 			address = net.JoinHostPort("127.0.0.1", port)
 		}
-		return (&net.Dialer{}).DialContext(ctx, network, address)
+		return (&net.Dialer{Timeout: connectTimeout}).DialContext(ctx, network, address)
 	}},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
@@ -59,6 +64,8 @@ func (a *app) send(ctx context.Context, method, path string, body json.RawMessag
 		if json.Valid(data) {
 			return data, nil
 		}
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return nil, local("unreachable", "Cannot reach "+a.server)
 	default:
 		var p api.Problem
 		if json.Unmarshal(data, &p) == nil && p.Code != "" {

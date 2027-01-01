@@ -2,7 +2,7 @@
 
 BINARIES  := rhap rhapsode-server
 PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
-SOURCES   := cmd internal scripts
+SOURCES   := agents cmd internal
 DATA_DIR  := $(or $(XDG_CONFIG_HOME),$(HOME)/.config)/rhapsode
 URL       := http://127.0.0.1:7337
 LABEL     := dev.rhapsode.server
@@ -56,16 +56,6 @@ cross: $(addprefix cross-,$(subst /,-,$(PLATFORMS))) ## Check that macOS and Lin
 $(addprefix cross-,$(subst /,-,$(PLATFORMS))): cross-%:
 	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) go build -o /dev/null ./cmd/rhap
 	CGO_ENABLED=0 GOOS=$(word 1,$(subst -, ,$*)) GOARCH=$(word 2,$(subst -, ,$*)) go build -o /dev/null ./cmd/rhapsode-server
-
-##@ Agent integrations
-
-.PHONY: integrations
-integrations: ## Connect Claude Code and Codex, keeping existing settings
-	./scripts/install-integrations.sh
-
-.PHONY: integrations-plan
-integrations-plan: ## Show what integrations would change without writing
-	./scripts/install-integrations.sh --dry-run
 
 ##@ Background server (macOS)
 

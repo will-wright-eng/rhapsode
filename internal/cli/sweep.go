@@ -115,6 +115,7 @@ func (a *app) compare(repo *repository, item *observation) error {
 	item.Status = project.Status
 	q := url.Values{"project": {project.ID}, "limit": {"200"}}
 	var latest *api.Checkpoint
+	var lastCommitAt time.Time
 	recorded := false
 	for !recorded {
 		var page api.Page[api.Checkpoint]
@@ -132,7 +133,7 @@ func (a *app) compare(repo *repository, item *observation) error {
 				continue
 			}
 			if item.LastCommit == nil {
-				item.LastCommit = cp.Commit
+				item.LastCommit, lastCommitAt = cp.Commit, cp.OccurredAt
 			}
 			if *cp.Commit == item.Commit {
 				recorded = true
@@ -150,13 +151,14 @@ func (a *app) compare(repo *repository, item *observation) error {
 	}
 	var revisions []string
 	if !recorded {
-		revisions = after("")
+		last := ""
 		if item.LastCommit != nil {
-			revisions = after(*item.LastCommit)
+			last = *item.LastCommit
 		}
+		revisions = after(item.Path, last, lastCommitAt)
 	}
 	activity := gatherEvidence(item.Path, since, revisions...)
-	if recorded && activity.ChangedFileCount == 0 {
+	if activity.empty() {
 		return nil
 	}
 	item.Reason, item.Evidence = "new_activity", &activity

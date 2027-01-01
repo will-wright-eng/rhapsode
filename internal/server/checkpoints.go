@@ -12,6 +12,8 @@ import (
 	"github.com/will-wright-eng/rhapsode/internal/api"
 )
 
+const maxHostname = 255
+
 func validStatus(s string) bool {
 	switch s {
 	case "active", "paused", "blocked", "shipped", "abandoned":
@@ -101,6 +103,7 @@ func (r *request) record() (any, error) {
 		return nil, err
 	}
 	hash := sha256.Sum256(canonical)
+	machine := r.machine
 	var previous []byte
 	var result api.RecordResponse
 	var live string
@@ -133,6 +136,12 @@ func (r *request) record() (any, error) {
 			// Agents with older instructions, and requests they queued offline, still send a status.
 			body.Event = body.Status
 		}
+		if body.Machine != "" {
+			if len(body.Machine) > maxHostname {
+				return nil, invalid("machine")
+			}
+			machine = body.Machine
+		}
 		if source, ok := parsed["source"]; ok && source == nil {
 			return nil, invalid("source")
 		}
@@ -152,7 +161,7 @@ func (r *request) record() (any, error) {
 			return nil, err
 		}
 		_, err = r.Exec(`INSERT INTO checkpoints(id,project,occurred,recorded,machine,corrects,entry,request_hash)
- VALUES(?,?,?,?,?,?,?,?)`, key, live, body.OccurredAt.Format(stamp), r.now.Format(stamp), r.machine, body.Corrects, string(data), hash[:])
+ VALUES(?,?,?,?,?,?,?,?)`, key, live, body.OccurredAt.Format(stamp), r.now.Format(stamp), machine, body.Corrects, string(data), hash[:])
 		if err != nil {
 			return nil, err
 		}

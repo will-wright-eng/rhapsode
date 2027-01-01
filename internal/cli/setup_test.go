@@ -1,18 +1,21 @@
-package scripts_test
+package cli_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/will-wright-eng/rhapsode/agents"
+	"github.com/will-wright-eng/rhapsode/internal/cli"
 )
 
 const (
-	settings = `{"model": "opus", "permissions": {"allow": ["Bash(ls:*)", "Bash(rhap get:*)"], "deny": ["Read(.env)"]}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other stop"}]}], "SessionStart": [{"matcher": ".*", "hooks": [{"type": "command", "command": "other start"}]}]}}`
+	settings = `{"model": "opus", "permissions": {"allow": ["Bash(ls:*)", "Bash(rhap get:*)"], "deny": ["Read(.env)"]}, "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "other stop"}]}], "SessionStart": [{"matcher": ".*", "hooks": [{"type": "command", "command": "other start 2>/dev/null && true"}]}]}}`
 	notes    = "# Mine\n\nKeep this line"
 )
 
@@ -24,11 +27,12 @@ type home struct {
 
 func newHome(t *testing.T) home {
 	t.Helper()
-	if _, err := exec.LookPath("jq"); err != nil {
-		t.Skip("jq is not installed")
-	}
-	h := home{t, t.TempDir(), filepath.Join(t.TempDir(), "rhap")}
-	h.setInstructions("Projects are tracked in Rhapsode v1.")
+	h := home{t: t, dir: t.TempDir()}
+	t.Setenv("HOME", h.dir)
+	t.Setenv("XDG_CONFIG_HOME", h.dir)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	h.install(t.TempDir())
 	h.write(".claude/CLAUDE.md", notes)
 	h.write(".claude/settings.json", settings)
 	h.write(".codex/AGENTS.md", notes)
@@ -36,12 +40,18 @@ func newHome(t *testing.T) home {
 	return h
 }
 
-func (h home) setInstructions(text string) {
+// The test binary stands in for an installed rhap, as a package manager's link would.
+func (h *home) install(dir string) {
 	h.t.Helper()
-	script := "#!/bin/sh\n[ \"$1\" = instructions ] && echo '" + text + "'\nexit 0\n"
-	if err := os.WriteFile(h.rhap, []byte(script), 0700); err != nil {
+	self, err := os.Executable()
+	if err != nil {
 		h.t.Fatal(err)
 	}
+	h.rhap = filepath.Join(dir, "rhap")
+	if err := os.Symlink(self, h.rhap); err != nil {
+		h.t.Fatal(err)
+	}
+	h.t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 func (h home) write(name, content string) {
@@ -66,13 +76,11 @@ func (h home) read(name string) string {
 
 func (h home) run(ok bool, args ...string) string {
 	h.t.Helper()
-	cmd := exec.Command("./install-integrations.sh", args...)
-	cmd.Env = append(os.Environ(), "HOME="+h.dir, "CLAUDE_CONFIG_DIR=", "CODEX_HOME=", "RHAP_BIN="+h.rhap)
-	out, err := cmd.CombinedOutput()
-	if (err == nil) != ok {
-		h.t.Fatalf("%v: %v\n%s", args, err, out)
+	var out bytes.Buffer
+	if code := cli.Run(append([]string{"setup"}, args...), &out, &out); (code == 0) != ok {
+		h.t.Fatalf("%v: exit %d\n%s", args, code, &out)
 	}
-	return string(out)
+	return out.String()
 }
 
 func (h home) snapshot() map[string]string {
@@ -126,7 +134,7 @@ func commands(t *testing.T, raw, event string) []string {
 	return result
 }
 
-func TestInstallPreservesAndRepeats(t *testing.T) {
+func TestSetupPreservesAndRepeats(t *testing.T) {
 	h := newHome(t)
 	before := h.snapshot()
 	h.run(true, "--dry-run")
@@ -136,10 +144,10 @@ func TestInstallPreservesAndRepeats(t *testing.T) {
 	for _, name := range []string{".claude/settings.json", ".codex/hooks.json"} {
 		raw := h.read(name)
 		start := commands(t, raw, "SessionStart")
-		if len(start) != 2 || start[0] != "other start" || start[1] != h.rhap+" context --hook" {
+		if len(start) != 2 || start[0] != "other start 2>/dev/null && true" || start[1] != h.rhap+" context --hook" {
 			t.Fatal(name, start)
 		}
-		if stop := commands(t, raw, "Stop"); len(stop) != 2 || stop[0] != "other stop" || stop[1] != h.rhap+" context --hook" || !strings.Contains(raw, `"model": "opus"`) {
+		if stop := commands(t, raw, "Stop"); len(stop) != 2 || stop[0] != "other stop" || stop[1] != h.rhap+" context --hook" || !strings.Contains(raw, `other start 2>/dev/null && true`) || !strings.HasPrefix(raw, "{\n  \"model\": \"opus\",\n  \"permissions\"") {
 			t.Fatal(name, raw)
 		}
 	}
@@ -157,7 +165,7 @@ func TestInstallPreservesAndRepeats(t *testing.T) {
 		t.Fatal("added Claude Code permissions to Codex")
 	}
 	for _, name := range []string{".claude/CLAUDE.md", ".codex/AGENTS.md"} {
-		if text := h.read(name); !strings.HasPrefix(text, notes+"\n") || !strings.Contains(text, "Rhapsode v1.") {
+		if text := h.read(name); !strings.HasPrefix(text, notes+"\n") || strings.Count(text, "Projects are tracked in Rhapsode") != 1 {
 			t.Fatal(name, text)
 		}
 	}
@@ -179,7 +187,7 @@ func TestInstallPreservesAndRepeats(t *testing.T) {
 }
 
 func TestShippedHooksAreNamed(t *testing.T) {
-	data, err := os.ReadFile("../agents/hooks.json")
+	data, err := agents.Files.ReadFile("hooks.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,21 +219,21 @@ func TestShippedHooksAreNamed(t *testing.T) {
 	}
 }
 
-func TestInstallUpdatesInPlace(t *testing.T) {
+func TestSetupUpdatesInPlace(t *testing.T) {
 	h := newHome(t)
 	h.run(true)
-	h.write(".claude/CLAUDE.md", h.read(".claude/CLAUDE.md")+"\nAdded later\n")
+	current := h.read(".claude/CLAUDE.md")
+	h.write(".claude/CLAUDE.md", strings.Replace(current, "Projects are tracked in Rhapsode", "Older wording", 1)+"\nAdded later\n")
 	h.write(".codex/hooks.json", strings.Replace(h.read(".codex/hooks.json"), "Loading Rhapsode project status", "Old name", 1))
 	h.write(".claude/settings.json", `{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "/old/rhap context"}]}]}}`)
-	h.setInstructions("Projects are tracked in Rhapsode v2.")
-	moved := filepath.Join(t.TempDir(), "rhap")
-	if err := os.Rename(h.rhap, moved); err != nil {
+	spaced := filepath.Join(t.TempDir(), "my tools")
+	if err := os.Mkdir(spaced, 0700); err != nil {
 		t.Fatal(err)
 	}
-	h.rhap = moved
+	h.install(spaced)
+	moved := strings.ReplaceAll(h.rhap, " ", `\ `)
 	h.run(true)
-	text := h.read(".claude/CLAUDE.md")
-	if strings.Contains(text, "v1.") || strings.Count(text, "v2.") != 1 || !strings.HasPrefix(text, notes) || !strings.HasSuffix(text, "\nAdded later\n") {
+	if text := h.read(".claude/CLAUDE.md"); text != current+"\nAdded later\n" {
 		t.Fatal(text)
 	}
 	if start := commands(t, h.read(".claude/settings.json"), "SessionStart"); len(start) != 1 || start[0] != moved+" context --hook" {
@@ -239,9 +247,43 @@ func TestInstallUpdatesInPlace(t *testing.T) {
 	if len(start) != 2 || start[1] != moved+" context --hook" {
 		t.Fatal(start)
 	}
+	if out := h.run(true); !strings.Contains(out, "already installed") {
+		t.Fatal(out)
+	}
 }
 
-func TestInstallKeepsWhatItDoesNotOwn(t *testing.T) {
+func TestSetupNeedsThisCopyOnPath(t *testing.T) {
+	h := newHome(t)
+	before := h.snapshot()
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "rhap"), []byte("#!/bin/sh\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", other+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if out := h.run(false); !strings.Contains(out, other) {
+		t.Fatal(out)
+	}
+	t.Setenv("PATH", t.TempDir())
+	h.run(false)
+	h.unchanged(before)
+}
+
+func TestSetupWithASharedSkillsFolder(t *testing.T) {
+	h := newHome(t)
+	shared := filepath.Join(h.dir, ".agents", "skills")
+	if err := os.MkdirAll(shared, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(shared, filepath.Join(h.dir, ".claude", "skills")); err != nil {
+		t.Fatal(err)
+	}
+	h.run(true)
+	if out := h.run(true); !strings.Contains(out, "already installed") {
+		t.Fatal(out)
+	}
+}
+
+func TestSetupKeepsWhatItDoesNotOwn(t *testing.T) {
 	h := newHome(t)
 	h.write(".claude/skills/rhapsode-sweep/SKILL.md", "custom")
 	h.write(".claude/CLAUDE.md", "Projects are tracked in Rhapsode, pasted by hand.\n")
@@ -262,7 +304,7 @@ func TestInstallKeepsWhatItDoesNotOwn(t *testing.T) {
 	}
 }
 
-func TestInstallRefusesDamagedFiles(t *testing.T) {
+func TestSetupRefusesDamagedFiles(t *testing.T) {
 	for name, content := range map[string]string{
 		".codex/hooks.json":     `{"hooks": `,
 		".claude/settings.json": `{"hooks": {"SessionStart": "text"}}`,
@@ -277,7 +319,7 @@ func TestInstallRefusesDamagedFiles(t *testing.T) {
 	}
 }
 
-func TestInstallWithOneAgent(t *testing.T) {
+func TestSetupWithOneAgent(t *testing.T) {
 	h := newHome(t)
 	if err := os.RemoveAll(filepath.Join(h.dir, ".codex")); err != nil {
 		t.Fatal(err)

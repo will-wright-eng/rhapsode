@@ -69,11 +69,7 @@ jobs:
             ~/Library/Caches/go-build
           key: go-test-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.mod', 'go.sum') }}
 
-      # Go cannot see changes to the shell scripts these tests execute, so a
-      # restored build cache could replay a stale pass.
       - run: make test
-        env:
-          GOFLAGS: -count=1
 
   cross:
     name: cross (${{ matrix.platform }})

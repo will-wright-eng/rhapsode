@@ -2,8 +2,10 @@ package cli_test
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/will-wright-eng/rhapsode/internal/api"
 	"github.com/will-wright-eng/rhapsode/internal/cli"
@@ -85,6 +87,34 @@ func TestContextNotesActivity(t *testing.T) {
 	expect("")
 	git(t, "checkout", "-q", "HEAD~1")
 	expect("")
+}
+
+func TestActivitySinceACommitFromAnotherMachine(t *testing.T) {
+	f := setup(t)
+	commit := repo(t)
+	commit()
+	f.run(0, nil, "checkpoint", "--event", "started", "--summary", "Started", "--at", time.Now().Add(-time.Hour).UTC().Format(time.RFC3339))
+	if err := os.RemoveAll(".git"); err != nil {
+		t.Fatal(err)
+	}
+	commit = repo(t)
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(-2*time.Hour).Format(time.RFC3339))
+	commit()
+	var report findings
+	if f.run(0, &report, "sweep"); len(report.Items) != 0 {
+		t.Fatal("reported a checkout that is only behind", report)
+	}
+	if got := f.run(0, nil, "context"); strings.Contains(got, "activity") {
+		t.Fatal(got)
+	}
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Format(time.RFC3339))
+	commit()
+	if f.run(0, &report, "sweep"); len(report.Items) != 1 || report.Items[0].Evidence.CommitCount != 1 {
+		t.Fatal(report)
+	}
+	if got := f.run(0, nil, "context"); !strings.Contains(got, "latest checkpoint (1 commit)") {
+		t.Fatal(got)
+	}
 }
 
 func TestContextWaitsForDelivery(t *testing.T) {

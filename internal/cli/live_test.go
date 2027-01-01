@@ -18,6 +18,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/will-wright-eng/rhapsode/agents"
 	"github.com/will-wright-eng/rhapsode/internal/api"
 	"github.com/will-wright-eng/rhapsode/internal/server"
 )
@@ -39,7 +40,7 @@ func TestLiveAgentHandoff(t *testing.T) {
 	if err := os.Mkdir(project, 0700); err != nil {
 		t.Fatal(err)
 	}
-	rules, err := os.ReadFile("../../agents/codex/rhapsode.rules")
+	rules, err := agents.Files.ReadFile("codex/rhapsode.rules")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +170,7 @@ exec "$dir/client" "$@"
 		}
 		cp := d.Checkpoints[0]
 		if cp.Agent != step.agent || cp.Source != "reported" || cp.ProjectID != projectID ||
-			cp.Event != step.status || cp.Machine != "trial-host" ||
+			cp.Event != step.status || cp.Machine != hostname(t) ||
 			!strings.Contains(cp.Summary, next) || !strings.Contains(strings.ToLower(cp.Summary), step.keyword) {
 			t.Fatalf("unexpected checkpoint: %+v", cp)
 		}

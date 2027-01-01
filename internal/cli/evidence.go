@@ -52,9 +52,13 @@ func gatherEvidence(dir string, since time.Time, revisions ...string) evidence {
 	return e
 }
 
-func after(commit string) []string {
-	if commit == "" {
+// A commit recorded on another machine may not be in this checkout, so its time has to stand in for it.
+func after(dir, commit string, recorded time.Time) []string {
+	switch {
+	case commit == "":
 		return []string{"HEAD"}
+	case gitAt(dir, "rev-parse", "--verify", "--quiet", commit+"^{commit}") == "":
+		return []string{"--since=" + recorded.Format(time.RFC3339), "HEAD"}
 	}
 	return []string{"HEAD", "^" + commit}
 }

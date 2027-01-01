@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 label=dev.rhapsode.server
+url=http://127.0.0.1:7337
 plist="$HOME/Library/LaunchAgents/$label.plist"
 data="${XDG_CONFIG_HOME:-$HOME/.config}/rhapsode"
 log="$data/rhapsode.log"
@@ -33,8 +34,8 @@ plutil -insert StandardErrorPath -string "$log" "$plist"
 launchctl bootstrap "$domain" "$plist"
 
 for _ in $(seq 50); do
-  if "$bin/rhap" kinds >/dev/null 2>&1; then
-    "$bin/rhap" doctor
+  if "$bin/rhap" --server "$url" kinds >/dev/null 2>&1; then
+    "$bin/rhap" --server "$url" doctor
     exit 0
   fi
   sleep 0.2

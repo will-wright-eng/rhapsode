@@ -79,6 +79,15 @@ func (f *fixture) run(code int, dst any, args ...string) string {
 	return string(data)
 }
 
+func hostname(t *testing.T) string {
+	t.Helper()
+	name, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
 func git(t *testing.T, args ...string) {
 	t.Helper()
 	if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
@@ -128,7 +137,7 @@ func TestOfflineDelivery(t *testing.T) {
 		t.Fatal(d)
 	}
 	cp := d.Checkpoints[0]
-	if cp.ID != queued.ID || cp.Machine != "test-host" || cp.Agent != "test-agent" || cp.OccurredAt.Format(time.RFC3339) != "2025-01-01T00:00:00Z" || *cp.Branch != "main" || cp.Commit != nil {
+	if cp.ID != queued.ID || cp.Machine != hostname(t) || cp.Agent != "test-agent" || cp.OccurredAt.Format(time.RFC3339) != "2025-01-01T00:00:00Z" || *cp.Branch != "main" || cp.Commit != nil {
 		t.Fatal(cp)
 	}
 	if strings.TrimSpace(f.run(0, nil, "queue", "list")) != `{"items":[]}` {
@@ -213,7 +222,8 @@ func TestRejections(t *testing.T) {
 
 func TestLocalErrors(t *testing.T) {
 	f := setup(t)
-	f.run(2, nil, "config", "set", "server", "https://example.org")
+	f.run(2, nil, "config", "set", "server", "http://example.org")
+	f.run(2, nil, "config", "set", "server", "https://")
 	f.run(2, nil, "find", "--server", "http://localhost@example.org")
 	f.run(2, nil, "checkpoint", "--event", "started")
 	f.run(2, nil, "edit", "--add-remote", "/local/path")
@@ -226,6 +236,22 @@ func TestLocalErrors(t *testing.T) {
 		t.Fatal(version)
 	}
 	f.run(0, nil, "instructions")
+}
+
+func TestRemoteServer(t *testing.T) {
+	f := setup(t)
+	git(t, "init", "-q", "-b", "main")
+	git(t, "remote", "add", "origin", "git@github.com:org/widget.git")
+	// This address is reserved for documentation, so a connection attempt hangs or fails.
+	f.run(0, nil, "config", "set", "server", "https://192.0.2.1/")
+	start := time.Now()
+	f.run(5, nil, "get")
+	if waited := time.Since(start); waited > 3*time.Second {
+		t.Fatal("an unreachable server would outlast a hook", waited)
+	}
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(502) }))
+	defer proxy.Close()
+	f.run(5, nil, "get", "--server", proxy.URL)
 }
 
 func TestLinkBoundary(t *testing.T) {

@@ -65,7 +65,7 @@ func (a *app) stop(input hookInput) stopDecision {
 	if input.StopActive || now.Before(session.QuietUntil) {
 		return stopDecision{}
 	}
-	activity := gatherEvidence("", session.Since, after(session.Head)...)
+	activity := gatherEvidence("", session.Since, after("", session.Head, session.Since)...)
 	if activity.empty() {
 		return stopDecision{}
 	}

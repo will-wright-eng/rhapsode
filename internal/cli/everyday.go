@@ -178,7 +178,11 @@ func (a *app) checkpoint(cmd *cobra.Command, args []string) (any, error) {
 	}
 	e.Branch = optional(gitAt("", "symbolic-ref", "--short", "-q", "HEAD"))
 	e.Commit = optional(gitAt("", "rev-parse", "--verify", "HEAD"))
-	return a.flush(&api.RecordRequest{Entry: e, Status: status, Project: sel}, false)
+	machine, err := os.Hostname()
+	if err != nil {
+		return nil, err
+	}
+	return a.flush(&api.RecordRequest{Entry: e, Status: status, Machine: machine, Project: sel}, false)
 }
 
 func parseTime(raw string, now time.Time) (time.Time, error) {

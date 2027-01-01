@@ -18,10 +18,10 @@ var instructions string
 func (a *app) clientCommands(root *cobra.Command) {
 	config := group(root, "config", "Manage local configuration")
 	set := group(config, "set", "Change a setting")
-	a.command(set, "server <url>", "Set the loopback server URL", cobra.ExactArgs(1), func(_ *cobra.Command, args []string) (any, error) {
+	a.command(set, "server <url>", "Set the server URL", cobra.ExactArgs(1), func(_ *cobra.Command, args []string) (any, error) {
 		raw := strings.TrimSuffix(args[0], "/")
 		if !validServer(raw) {
-			return nil, usage("Use a loopback HTTP or HTTPS server URL")
+			return nil, usage(invalidServer)
 		}
 		a.config.Server = raw
 		return map[string]any{}, save(a.configPath(), a.config)
@@ -43,6 +43,8 @@ func (a *app) clientCommands(root *cobra.Command) {
 	a.owner(a.command(queue, "drop <id>", "Discard a queued checkpoint", cobra.ExactArgs(1), func(_ *cobra.Command, args []string) (any, error) {
 		return map[string]any{}, a.drop(args[0])
 	}))
+	setup := a.command(root, "setup", "Connect Claude Code and Codex, keeping existing settings", cobra.NoArgs, a.setup)
+	setup.Flags().Bool("dry-run", false, "Show what would change without writing")
 	a.command(root, "doctor", "Check the connection, clock, queue and project", cobra.NoArgs, a.doctor)
 	contextCmd := a.command(root, "context", "Print project status for a session hook, or nothing if unavailable", cobra.NoArgs, a.context)
 	contextCmd.Flags().Bool("hook", false, "Answer a session-start or stop hook described by JSON on standard input")

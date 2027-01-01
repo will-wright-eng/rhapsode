@@ -13,7 +13,7 @@ go run ./cmd/rhapsode-server
 
 The server listens on `127.0.0.1:7337` and keeps its ledger in `~/.config/rhapsode/rhapsode.db`. Use `-db` to choose another path, such as a scratch ledger during development, `-listen` to change the loopback address, or `-kinds` to set a comma-separated list of project kinds.
 
-The server has no authentication. Any local program can write to the ledger. Requests from other websites are refused. Keep secrets out of checkpoints, which remain in history even after correction.
+Any program on the same machine can write to the ledger without signing in. Requests from other websites are refused, and so are other machines unless you [share the ledger](#share-the-ledger-across-a-tailnet). Keep secrets out of checkpoints, which remain in history even after correction.
 
 ### Keep it running on macOS
 
@@ -27,6 +27,39 @@ This installs both binaries with `go install` and starts the server at login thr
 make uninstall
 ```
 
+### Share the ledger across a tailnet
+
+One machine runs the server and the others use it over [Tailscale](https://tailscale.com). The server keeps listening on loopback, and `tailscale serve` adds HTTPS and says who is calling. MagicDNS and HTTPS certificates must be enabled for the tailnet.
+
+On the machine that runs the server, create `~/.config/rhapsode/server.json` with its tailnet name and your Tailscale login:
+
+```json
+{"tailnet_host": "<machine>.<tailnet>.ts.net", "tailnet_user": "<you@example.com>"}
+```
+
+Then restart the server and publish it:
+
+```sh
+make install
+tailscale serve --bg 7337
+```
+
+Only that user is accepted. Other users, tagged devices and Funnel are refused. Never put a different proxy in front of the server, because it trusts the login that `tailscale serve` reports.
+
+On every other machine, install only the CLI, deliver anything still queued for the old address, and point it at the server:
+
+```sh
+go install github.com/will-wright-eng/rhapsode/cmd/rhap@latest
+rhap queue flush
+rhap config set server https://<machine>.<tailnet>.ts.net
+rhap setup
+rhap doctor
+```
+
+The server's own machine can stay on the default loopback address, which works even when Tailscale is down. If the server is unreachable, checkpoints queue as usual and session hooks stay silent. Projects linked to a folder rather than a Git remote need `rhap link` again on each machine.
+
+To move the ledger to another machine, stop the server, copy `rhapsode.db`, and repeat these steps with the new name. Two ledgers can't be combined. On Linux, run `rhapsode-server` under your own service manager, since `make install` supports only macOS.
+
 ### Files
 
 Everything lives in `~/.config/rhapsode`, or `$XDG_CONFIG_HOME/rhapsode` when that is set:
@@ -36,6 +69,7 @@ Everything lives in `~/.config/rhapsode`, or `$XDG_CONFIG_HOME/rhapsode` when th
 | `rhapsode.db` | The ledger |
 | `rhapsode.log` | Server log from `make install` |
 | `config.json` | Server URL and linked folders |
+| `server.json` | Who may use the server over a tailnet, if anyone |
 | `queue/` | Checkpoints waiting for the server |
 | `sessions/` | When each agent session was last asked about progress |
 
@@ -87,14 +121,14 @@ If the server is offline, a checkpoint with a remote, local link or project ID i
 
 ## Connect an agent
 
-The agent needs shell access. With `jq` available and `rhap` installed, run
+The agent needs shell access, and `rhap` must be on PATH. Run
 
 ```sh
-make integrations-plan
-make integrations
+rhap setup --dry-run
+rhap setup
 ```
 
-The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the hooks the installer lists. Codex titles each one with its `statusMessage`, and asks again whenever a hook changes.
+The first command shows the changes and the second makes them. In Codex, then open `/hooks` and trust the hooks it lists. Codex titles each one with its `statusMessage`, and asks again whenever a hook changes.
 
 | Piece | Claude Code | Codex |
 |---|---|---|
@@ -156,3 +190,6 @@ The repository setting **Allow GitHub Actions to create and approve pull request
 - [Original component design](docs/DESIGN.md), a historical record
 - [ADR 0001: Append-only checkpoints](docs/adr/0001-append-only-checkpoints.md)
 - [ADR 0002: Project identity comes from the Git remote](docs/adr/0002-project-identity-from-git-remotes.md)
+- [ADR 0003: Idle projects are demoted over time](docs/adr/0003-demote-idle-projects.md)
+- [ADR 0004: Checkpoints record progress, not commits](docs/adr/0004-checkpoints-record-progress-not-commits.md)
+- [ADR 0005: The ledger is shared through Tailscale Serve](docs/adr/0005-share-through-tailscale-serve.md)

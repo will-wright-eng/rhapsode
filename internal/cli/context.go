@@ -66,7 +66,7 @@ func activitySince(newestFirst []api.Checkpoint) evidence {
 			since = cp.OccurredAt
 		}
 		if cp.Commit != nil {
-			revisions = after(*cp.Commit)
+			revisions = after("", *cp.Commit, cp.OccurredAt)
 			break
 		}
 	}

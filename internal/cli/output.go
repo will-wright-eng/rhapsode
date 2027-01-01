@@ -15,6 +15,10 @@ func nested(v object, key string) object {
 }
 
 func render(out io.Writer, value any) error {
+	if report, ok := value.(*setupReport); ok {
+		report.print(out)
+		return nil
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
 		return err

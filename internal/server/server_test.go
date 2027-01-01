@@ -326,3 +326,64 @@ func TestBrowserRequests(t *testing.T) {
 		t.Fatal(projects)
 	}
 }
+
+func TestTailnetRequests(t *testing.T) {
+	s, err := server.Open(":memory:", "mac", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const host, user = "ledger.example.ts.net", "owner@example.org"
+	for _, tc := range []struct {
+		name, host, user  string
+		proxied, disabled bool
+		status            int
+	}{
+		{name: "owner", host: host, user: user, proxied: true, status: 200},
+		{name: "owner on another port", host: host + ":8443", user: user, proxied: true, status: 200},
+		{name: "another user", host: host, user: "guest@example.org", proxied: true, status: 403},
+		{name: "tagged device", host: host, proxied: true, status: 403},
+		{name: "tagged device posing as local", host: "127.0.0.1:7337", proxied: true, status: 403},
+		{name: "owner through another name", host: "evil.example", user: user, proxied: true, status: 403},
+		{name: "not through the proxy", host: host, user: user, status: 403},
+		{name: "sharing not configured", host: host, user: user, proxied: true, disabled: true, status: 403},
+		{name: "unnamed user while not configured", host: host, proxied: true, disabled: true, status: 403},
+		{name: "local", host: "127.0.0.1:7337", status: 200},
+	} {
+		s.Tailnet = server.Tailnet{Host: host, User: user}
+		if tc.disabled {
+			s.Tailnet = server.Tailnet{}
+		}
+		r := httptest.NewRequest("GET", "/v1/health", nil)
+		r.Host = tc.host
+		if tc.proxied {
+			r.Header.Set("X-Forwarded-Host", tc.host)
+		}
+		if tc.user != "" {
+			r.Header.Set("Tailscale-User-Login", tc.user)
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		if w.Code != tc.status {
+			t.Errorf("%s: got %d %s", tc.name, w.Code, w.Body)
+		}
+	}
+}
+
+func TestCheckpointMachine(t *testing.T) {
+	c := open(t, ":memory:")
+	req := checkpoint("github.com/org/widget")
+	if got := c.record(req, 201).Checkpoint.Machine; got != "mac" {
+		t.Fatal("older clients should be recorded as the server's machine", got)
+	}
+	req = checkpoint("github.com/org/widget")
+	req.Machine = "laptop"
+	for _, status := range []int{201, 200} {
+		if got := c.record(req, status).Checkpoint.Machine; got != "laptop" {
+			t.Fatal(got)
+		}
+	}
+	req = checkpoint("github.com/org/widget")
+	req.Machine = strings.Repeat("a", 256)
+	c.record(req, 422)
+}

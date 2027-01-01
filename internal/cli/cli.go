@@ -63,7 +63,7 @@ func Run(args []string, out, errOut io.Writer) int {
 	root.SetErr(errOut)
 	flags := root.PersistentFlags()
 	flags.BoolVar(&a.json, "json", false, "Print JSON")
-	flags.StringVar(&a.server, "server", "", "Override the loopback server URL")
+	flags.StringVar(&a.server, "server", "", "Override the server URL")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		dir, err := paths.Dir()
 		if err != nil {
@@ -78,7 +78,7 @@ func Run(args []string, out, errOut io.Writer) int {
 		}
 		a.server = strings.TrimSuffix(a.server, "/")
 		if !validServer(a.server) {
-			return usage("Use a loopback HTTP or HTTPS server URL")
+			return usage(invalidServer)
 		}
 		return nil
 	}
