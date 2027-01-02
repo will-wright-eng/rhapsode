@@ -29,36 +29,7 @@ make uninstall
 
 ### Share the ledger across a tailnet
 
-One machine runs the server and the others use it over [Tailscale](https://tailscale.com). The server keeps listening on loopback, and `tailscale serve` adds HTTPS and says who is calling. MagicDNS and HTTPS certificates must be enabled for the tailnet.
-
-On the machine that runs the server, create `~/.config/rhapsode/server.json` with its tailnet name and your Tailscale login:
-
-```json
-{"tailnet_host": "<machine>.<tailnet>.ts.net", "tailnet_user": "<you@example.com>"}
-```
-
-Then restart the server and publish it:
-
-```sh
-make install
-tailscale serve --bg 7337
-```
-
-Only that user is accepted. Other users, tagged devices and Funnel are refused. Never put a different proxy in front of the server, because it trusts the login that `tailscale serve` reports.
-
-On every other machine, install only the CLI, deliver anything still queued for the old address, and point it at the server:
-
-```sh
-go install github.com/will-wright-eng/rhapsode/cmd/rhap@latest
-rhap queue flush
-rhap config set server https://<machine>.<tailnet>.ts.net
-rhap setup
-rhap doctor
-```
-
-The server's own machine can stay on the default loopback address, which works even when Tailscale is down. If the server is unreachable, checkpoints queue as usual and session hooks stay silent. Projects linked to a folder rather than a Git remote need `rhap link` again on each machine.
-
-To move the ledger to another machine, stop the server, copy `rhapsode.db`, and repeat these steps with the new name. Two ledgers can't be combined. On Linux, run `rhapsode-server` under your own service manager, since `make install` supports only macOS.
+Other machines can use the same ledger over Tailscale, limited to one user. Nothing is shared until you follow the [setup guide](docs/TAILNET.md), which also covers moving the ledger to another machine.
 
 ### Files
 
@@ -187,9 +158,9 @@ The repository setting **Allow GitHub Actions to create and approve pull request
 
 ## References
 
+- [Share the ledger across a tailnet](docs/TAILNET.md)
 - [Original component design](docs/DESIGN.md), a historical record
 - [ADR 0001: Append-only checkpoints](docs/adr/0001-append-only-checkpoints.md)
 - [ADR 0002: Project identity comes from the Git remote](docs/adr/0002-project-identity-from-git-remotes.md)
 - [ADR 0003: Idle projects are demoted over time](docs/adr/0003-demote-idle-projects.md)
 - [ADR 0004: Checkpoints record progress, not commits](docs/adr/0004-checkpoints-record-progress-not-commits.md)
-- [ADR 0005: The ledger is shared through Tailscale Serve](docs/adr/0005-share-through-tailscale-serve.md)
