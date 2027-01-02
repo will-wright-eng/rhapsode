@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/will-wright-eng/rhapsode/compare/v0.2.0...v0.3.0) (2027-01-02)
+
+
+### Features
+
+* share the ledger over a tailnet and add rhap setup ([a2cf83a](https://github.com/will-wright-eng/rhapsode/commit/a2cf83afcaa6a5db2e4d39269e2c38c37e7c2138))
+
 ## [0.2.0](https://github.com/will-wright-eng/rhapsode/compare/v0.1.0...v0.2.0) (2026-12-31)
 
 
